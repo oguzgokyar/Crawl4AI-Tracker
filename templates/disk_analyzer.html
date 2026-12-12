@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sunucu Disk ve Klasör Boyut Analizörü</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #0b0f19; color: #f8fafc; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .glass-panel { background: rgba(22, 30, 49, 0.85); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.08); }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-3 sm:p-5 md:p-8">
+
+    <!-- Header -->
+    <header class="max-w-7xl w-full mx-auto mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-600 flex items-center justify-center text-white shadow-lg shadow-amber-500/20">
+                <i class="fa-solid fa-hard-drive text-lg"></i>
+            </div>
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+                    Sunucu Disk ve Klasör Boyut Analizörü
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">Canlı Analiz</span>
+                </h1>
+                <p class="text-xs text-slate-400">Klasör boyutlarını, en çok yer kaplayan dosyaları ve disk doluluğunu gerçek zamanlı inceleyin</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a href="/files/" target="_blank" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-lg shadow-emerald-500/20 transition">
+                <i class="fa-solid fa-folder-tree"></i> FileBrowser'ı Aç
+            </a>
+            <a href="/" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition border border-slate-700">
+                <i class="fa-solid fa-chart-line text-cyan-400"></i> SEO Paneli
+            </a>
+            <button onclick="loadDirectory(currentPath)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition border border-slate-700">
+                <i class="fa-solid fa-rotate"></i> Yenile
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto space-y-6 flex-1">
+
+        <!-- Disk Durum Kartı -->
+        <div class="glass-panel rounded-2xl p-5 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
+                <div class="flex items-center gap-2 text-sm font-semibold text-white">
+                    <i class="fa-solid fa-server text-cyan-400"></i> Ana Disk Depolama Durumu
+                </div>
+                <div id="diskTextDetails" class="text-xs text-slate-400">Yükleniyor...</div>
+            </div>
+            <!-- Progress Bar -->
+            <div class="w-full bg-slate-900 rounded-full h-3 border border-slate-800 overflow-hidden mb-3">
+                <div id="diskProgressBar" class="h-full bg-gradient-to-r from-cyan-500 via-amber-500 to-rose-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <!-- Hızlı Dizin Kısayolları -->
+            <div class="flex items-center gap-2 overflow-x-auto text-xs pt-1 border-t border-slate-800/60">
+                <span class="text-slate-500 text-[11px] font-semibold uppercase tracking-wider shrink-0">Hızlı Konumlar:</span>
+                <button onclick="loadDirectory('/opt/data')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0">
+                    <i class="fa-solid fa-database text-amber-400 mr-1 text-[10px]"></i>/opt/data (Projeler & Veriler)
+                </button>
+                <button onclick="loadDirectory('/')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0">
+                    <i class="fa-solid fa-folder text-cyan-400 mr-1 text-[10px]"></i>/ (Kök Dizin)
+                </button>
+                <button onclick="loadDirectory('/tmp')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0">
+                    <i class="fa-solid fa-clock-rotate-left text-rose-400 mr-1 text-[10px]"></i>/tmp (Geçici Dosyalar)
+                </button>
+                <button onclick="loadDirectory('/opt/data/crawl4ai_test')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0">
+                    <i class="fa-solid fa-robot text-emerald-400 mr-1 text-[10px]"></i>crawl4ai
+                </button>
+                <button onclick="loadDirectory('/opt/data/remotion')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shrink-0">
+                    <i class="fa-solid fa-film text-purple-400 mr-1 text-[10px]"></i>remotion
+                </button>
+            </div>
+        </div>
+
+        <!-- Klasör Gezgini & Tablo -->
+        <div class="glass-panel rounded-2xl p-5 shadow-xl flex flex-col min-h-[500px]">
+            
+            <!-- Breadcrumb Gezinme Çubuğu -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-1.5 overflow-x-auto text-xs font-mono py-1" id="breadcrumbContainer">
+                    <span class="text-slate-500">/</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span id="scanStatusIndicator" class="text-[11px] text-slate-400"></span>
+                    <input type="text" id="filterInput" oninput="filterItems()" placeholder="Bu dizinde ara..."
+                        class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 w-44">
+                </div>
+            </div>
+
+            <!-- Tablo -->
+            <div class="overflow-x-auto flex-1">
+                <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-800 text-slate-400 font-medium">
+                            <th class="pb-2.5 px-3">İsim</th>
+                            <th class="pb-2.5 px-3 text-right">Boyut</th>
+                            <th class="pb-2.5 px-4">Kullanım Payı</th>
+                            <th class="pb-2.5 px-3 text-center">Dosya Sayısı</th>
+                            <th class="pb-2.5 px-3 text-right">İşlemler</th>
+                        </tr>
+                    </thead>
+                    <tbody id="itemsTableBody" class="divide-y divide-slate-800/60 font-mono">
+                        <tr>
+                            <td colspan="5" class="py-12 text-center text-slate-500">
+                                <i class="fa-solid fa-spinner fa-spin text-xl text-amber-400 mb-2"></i>
+                                <p>Dizin taranıyor ve klasör boyutları hesaplanıyor...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Alt Özet -->
+            <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 font-mono">
+                <span id="dirSummaryText">0 öğe</span>
+                <span>Büyükten küçüğe sıralıdır</span>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        let currentPath = '/opt/data';
+        let currentItems = [];
+        let totalCurrentDirSize = 0;
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        async function loadDiskInfo() {
+            try {
+                const res = await fetch('/api/disk/overview');
+                const data = await res.json();
+                if (data && data.total) {
+                    const pct = data.used_pct;
+                    document.getElementById('diskProgressBar').style.width = pct + '%';
+                    document.getElementById('diskTextDetails').innerHTML = `
+                        Toplam: <strong class="text-white">${data.total_str}</strong> &bull; 
+                        Kullanılan: <strong class="text-amber-400">${data.used_str} (%${pct})</strong> &bull; 
+                        Boş: <strong class="text-emerald-400">${data.free_str}</strong>
+                    `;
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function renderBreadcrumb(path) {
+            const container = document.getElementById('breadcrumbContainer');
+            const parts = path.split('/').filter(p => p.length > 0);
+            
+            let html = `<button onclick="loadDirectory('/')" class="hover:text-cyan-400 transition text-slate-300 font-bold"><i class="fa-solid fa-home"></i> /</button>`;
+            let builtPath = '';
+            
+            parts.forEach((p, idx) => {
+                builtPath += '/' + p;
+                const isLast = (idx === parts.length - 1);
+                const targetPath = builtPath;
+                if (isLast) {
+                    html += ` <span class="text-slate-600">/</span> <span class="text-amber-400 font-bold">${p}</span>`;
+                } else {
+                    html += ` <span class="text-slate-600">/</span> <button onclick="loadDirectory('${targetPath}')" class="hover:text-cyan-400 transition text-slate-300">${p}</button>`;
+                }
+            });
+            container.innerHTML = html;
+        }
+
+        async function loadDirectory(path) {
+            currentPath = path;
+            renderBreadcrumb(path);
+            
+            const tbody = document.getElementById('itemsTableBody');
+            const statusIndicator = document.getElementById('scanStatusIndicator');
+            statusIndicator.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-amber-400"></i> Hesaplanıyor...';
+
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" class="py-12 text-center text-slate-500">
+                        <i class="fa-solid fa-spinner fa-spin text-xl text-amber-400 mb-2"></i>
+                        <p><strong class="text-slate-300">${path}</strong> taranıyor ve klasör boyutları toplanıyor...</p>
+                    </td>
+                </tr>
+            `;
+
+            try {
+                const res = await fetch(`/api/disk/scan?path=${encodeURIComponent(path)}`);
+                const data = await res.json();
+                statusIndicator.innerText = '';
+
+                if (data.error) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-rose-400">Hata: ${data.error}</td></tr>`;
+                    return;
+                }
+
+                currentItems = data.items || [];
+                totalCurrentDirSize = currentItems.reduce((acc, it) => acc + (it.size || 0), 0);
+                document.getElementById('dirSummaryText').innerText = `${currentItems.length} öğe (Toplam: ${formatBytes(totalCurrentDirSize)})`;
+                
+                renderTable(currentItems);
+            } catch (err) {
+                statusIndicator.innerText = '';
+                tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-rose-400">İstek başarısız: ${err}</td></tr>`;
+            }
+        }
+
+        function renderTable(items) {
+            const tbody = document.getElementById('itemsTableBody');
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-slate-500">Bu dizin boş veya erişilemiyor.</td></tr>`;
+                return;
+            }
+
+            // Üst dizine çıkma satırı
+            let parentRowHtml = '';
+            if (currentPath !== '/' && currentPath !== '') {
+                const parentPath = currentPath.substring(0, currentPath.lastIndexOf('/')) || '/';
+                parentRowHtml = `
+                    <tr class="hover:bg-slate-800/40 transition cursor-pointer text-slate-400" onclick="loadDirectory('${parentPath}')">
+                        <td class="py-2.5 px-3 flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-turn-up text-cyan-400"></i>
+                            <span class="font-bold">.. (Üst Dizine Çık)</span>
+                        </td>
+                        <td class="py-2.5 px-3 text-right">—</td>
+                        <td class="py-2.5 px-4">—</td>
+                        <td class="py-2.5 px-3 text-center">—</td>
+                        <td class="py-2.5 px-3 text-right"></td>
+                    </tr>
+                `;
+            }
+
+            tbody.innerHTML = parentRowHtml + items.map(it => {
+                const isDir = it.is_dir;
+                const sizeStr = formatBytes(it.size);
+                const pct = totalCurrentDirSize > 0 ? ((it.size / totalCurrentDirSize) * 100).toFixed(1) : 0;
+                
+                const icon = isDir 
+                    ? '<i class="fa-solid fa-folder text-amber-400 text-sm"></i>' 
+                    : '<i class="fa-solid fa-file-lines text-slate-400 text-sm"></i>';
+
+                let nameHtml = '';
+                if (isDir) {
+                    nameHtml = `<button onclick="loadDirectory('${it.path}')" class="font-bold text-white hover:text-cyan-400 hover:underline transition text-left truncate max-w-[280px] sm:max-w-md">${it.name}</button>`;
+                } else {
+                    nameHtml = `<span class="text-slate-300 truncate max-w-[280px] sm:max-w-md block">${it.name}</span>`;
+                }
+
+                // FileBrowser linki
+                const fbUrl = `/files/files${it.path}`;
+
+                let sizeBadgeClass = 'text-slate-300';
+                if (it.size > 1024 * 1024 * 500) sizeBadgeClass = 'text-rose-400 font-bold'; // >500MB
+                else if (it.size > 1024 * 1024 * 100) sizeBadgeClass = 'text-amber-400 font-bold'; // >100MB
+
+                return `
+                    <tr class="hover:bg-slate-800/30 transition">
+                        <td class="py-2.5 px-3 flex items-center gap-2.5">
+                            ${icon}
+                            ${nameHtml}
+                        </td>
+                        <td class="py-2.5 px-3 text-right ${sizeBadgeClass}">${sizeStr}</td>
+                        <td class="py-2.5 px-4 min-w-[140px]">
+                            <div class="flex items-center gap-2">
+                                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+                                    <div class="h-full bg-cyan-500 rounded-full" style="width: ${pct}%"></div>
+                                </div>
+                                <span class="text-[10px] text-slate-400 w-10 text-right">%${pct}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-center text-slate-400 text-[11px]">${isDir ? (it.file_count || 0) + ' dosya' : '1'}</td>
+                        <td class="py-2.5 px-3 text-right">
+                            <a href="${fbUrl}" target="_blank" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-400 text-[11px] transition inline-flex items-center gap-1" title="FileBrowser'da Gör">
+                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i> İncele
+                            </a>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function filterItems() {
+            const q = (document.getElementById('filterInput').value || '').toLowerCase().trim();
+            if (!q) {
+                renderTable(currentItems);
+                return;
+            }
+            const filtered = currentItems.filter(it => it.name.toLowerCase().includes(q));
+            renderTable(filtered);
+        }
+
+        window.onload = () => {
+            loadDiskInfo();
+            loadDirectory(currentPath);
+        };
+    </script>
+</body>
+</html>

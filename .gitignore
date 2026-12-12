@@ -1,0 +1,47 @@
+# Credentials and private authentication material
+.env
+.env.*
+!.env.example
+.bridge_secret
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+*credentials*.json
+*service_account*.json
+*service-account*.json
+*token*.json
+*cookie*.json
+
+# Runtime databases and customer/project data
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+reports/
+report_*.html
+current_rankings.*
+rankings_*.json
+history_*.json
+keywords.txt
+excluded_keywords.txt
+schedule.json
+
+# Python and local tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.hermes/
+
+# Backups, logs, screenshots and browser state
+*.bak
+*.log
+*.tmp
+*.swp
+.DS_Store
+chrome_profile*/
+screenshots/

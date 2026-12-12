@@ -1,0 +1,73 @@
+"""
+DuckDuckGo Search Engine Adapter with Multi-Vertical & SERP Parsing
+"""
+
+import urllib.parse
+from typing import List, Optional, Any
+from bs4 import BeautifulSoup
+
+from .base import BaseEngine, SearchResultItem
+from ..config import LOCATIONS
+
+class DuckDuckGoEngine(BaseEngine):
+    name = "duckduckgo"
+    display_name = "DuckDuckGo"
+
+    def build_search_url(
+        self,
+        keyword: str,
+        location: str = "tr",
+        language: str = "tr",
+        num_results: int = 30,
+        search_type: str = "web"
+    ) -> str:
+        loc_data = LOCATIONS.get(location, LOCATIONS["tr"])
+        kl = loc_data.get("ddg_kl", "tr-tr")
+        encoded_query = urllib.parse.quote(keyword)
+        # DuckDuckGo HTML endpointi (hızlı, reklamsız, temiz)
+        return f"https://html.duckduckgo.com/html/?q={encoded_query}&kl={kl}"
+
+    def parse_results(
+        self,
+        html: str,
+        crawl_result: Optional[Any] = None,
+        search_type: str = "web"
+    ) -> List[SearchResultItem]:
+        soup = BeautifulSoup(html, "html.parser")
+        results: List[SearchResultItem] = []
+        rank = 1
+
+        result_divs = soup.find_all("div", class_="result")
+        for div in result_divs:
+            title_tag = div.find("a", class_="result__a")
+            if not title_tag:
+                continue
+
+            raw_href = title_tag.get("href", "")
+            title = title_tag.get_text(strip=True)
+
+            actual_url = raw_href
+            if "//duckduckgo.com/l/?uddg=" in raw_href:
+                try:
+                    parsed_qs = urllib.parse.parse_qs(urllib.parse.urlparse("https:" + raw_href if raw_href.startswith("//") else raw_href).query)
+                    if "uddg" in parsed_qs:
+                        actual_url = parsed_qs["uddg"][0]
+                except Exception:
+                    actual_url = raw_href
+
+            domain = self.clean_domain(actual_url)
+            if not domain or "duckduckgo.com" in domain:
+                continue
+            if any(r.domain == domain for r in results):
+                continue
+
+            results.append(SearchResultItem(
+                rank=rank,
+                title=title[:80] if title else domain,
+                domain=domain,
+                url=actual_url,
+                serp_type="organic"
+            ))
+            rank += 1
+
+        return results

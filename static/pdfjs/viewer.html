@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0">
+  <title>PDF Görüntüleyici</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #18191c;
+      color: #e8eaed;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    /* Toolbar */
+    #toolbar {
+      background: #202124;
+      border-bottom: 1px solid #3c4043;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 100;
+      flex-shrink: 0;
+      gap: 12px;
+    }
+    .tb-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #doc-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #f1f3f4;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 320px;
+    }
+    .tb-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e8eaed;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 4px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s;
+      text-decoration: none;
+    }
+    .tb-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+    .tb-btn.primary {
+      background: #1a73e8;
+      border-color: #1a73e8;
+      color: #fff;
+    }
+    .tb-btn.primary:hover {
+      background: #1765cc;
+    }
+    .page-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.85rem;
+      color: #9aa0a6;
+    }
+    #page-num {
+      width: 44px;
+      background: #282a2d;
+      border: 1px solid #5f6368;
+      border-radius: 3px;
+      color: #fff;
+      text-align: center;
+      padding: 3px 2px;
+      font-size: 0.85rem;
+    }
+    /* Main Layout */
+    #main-container {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+    /* Sidebar Thumbnails */
+    #sidebar {
+      width: 200px;
+      background: #1f2023;
+      border-right: 1px solid #3c4043;
+      overflow-y: auto;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+      transition: width 0.2s ease;
+    }
+    #sidebar.hidden {
+      display: none;
+    }
+    .thumb-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 4px;
+      border: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .thumb-wrap:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .thumb-wrap.active {
+      border-color: #1a73e8;
+      background: rgba(26, 115, 232, 0.15);
+    }
+    .thumb-canvas {
+      max-width: 100%;
+      height: auto;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+      border-radius: 2px;
+      background: #fff;
+    }
+    .thumb-label {
+      font-size: 0.75rem;
+      color: #9aa0a6;
+    }
+    /* Viewer Area */
+    #viewer-scroll {
+      flex: 1;
+      overflow: auto;
+      background: #121314;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 80px;
+      gap: 20px;
+      position: relative;
+      scroll-behavior: smooth;
+    }
+    .page-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+    .page-canvas {
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      background: #fff;
+      border-radius: 2px;
+      transition: width 0.1s;
+    }
+    .page-badge {
+      font-size: 0.75rem;
+      color: #70757a;
+      letter-spacing: 0.5px;
+    }
+    /* Message Overlay */
+    #overlay-msg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #202124;
+      border: 1px solid #3c4043;
+      padding: 24px 32px;
+      border-radius: 8px;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      max-width: 90%;
+    }
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid rgba(255,255,255,0.15);
+      border-top-color: #1a73e8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    @media (max-width: 600px) {
+      #sidebar { display: none !important; }
+      #doc-title { max-width: 140px; font-size: 0.8rem; }
+      .hide-mobile { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Toolbar -->
+  <div id="toolbar">
+    <div class="tb-group">
+      <button class="tb-btn" id="btn-toggle-sidebar" title="Kenar Çubuğu (Küçük Resimler)">📑 Sayfalar</button>
+      <span id="doc-title">PDF Yükleniyor...</span>
+    </div>
+
+    <div class="tb-group">
+      <button class="tb-btn" id="btn-prev" title="Önceki Sayfa">◀</button>
+      <div class="page-input-wrap">
+        <input type="text" id="page-num" value="1">
+        <span>/ <span id="page-count">-</span></span>
+      </div>
+      <button class="tb-btn" id="btn-next" title="Sonraki Sayfa">▶</button>
+    </div>
+
+    <div class="tb-group">
+      <button class="tb-btn" id="btn-zoom-out" title="Küçült">🔍 -</button>
+      <span id="zoom-val" style="font-size:0.8rem; width:44px; text-align:center;">100%</span>
+      <button class="tb-btn" id="btn-zoom-in" title="Büyüt">🔍 +</button>
+      <button class="tb-btn hide-mobile" id="btn-fit-width" title="Sayfa Genişliğine Sığdır">↔ Genişlik</button>
+      <a class="tb-btn primary" id="btn-download" href="#" download title="PDF İndir">⬇ İndir</a>
+    </div>
+  </div>
+
+  <!-- Main View -->
+  <div id="main-container">
+    <div id="sidebar"></div>
+    <div id="viewer-scroll">
+      <div id="overlay-msg">
+        <div class="spinner"></div>
+        <div id="msg-text">PDF hazırlanıyor...</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/pdfjs/pdf.min.js"></script>
+  <script>
+    (function() {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js';
+      }
+
+      // Elements
+      const viewerScroll = document.getElementById('viewer-scroll');
+      const sidebar = document.getElementById('sidebar');
+      const docTitle = document.getElementById('doc-title');
+      const pageNumInput = document.getElementById('page-num');
+      const pageCountSpan = document.getElementById('page-count');
+      const zoomValSpan = document.getElementById('zoom-val');
+      const overlayMsg = document.getElementById('overlay-msg');
+      const msgText = document.getElementById('msg-text');
+      const btnDownload = document.getElementById('btn-download');
+
+      // State
+      let pdfDoc = null;
+      let totalPages = 0;
+      let currentPage = 1;
+      let scale = 1.25;
+      let renderingPages = new Set();
+      let pageViewports = [];
+      let pageDoms = [];
+
+      // Extract params: file, url, or path
+      const urlParams = new URLSearchParams(window.location.search);
+      let pdfSource = urlParams.get('file') || urlParams.get('url') || urlParams.get('path');
+
+      if (!pdfSource) {
+        showError('Görüntülenecek PDF dosyası belirtilmedi.');
+        return;
+      }
+
+      // Setup clean stream URL - always route through robust /pdf-stream to bypass auth cookies/401 issues
+      let finalFetchUrl = pdfSource;
+      if (!pdfSource.startsWith('http://') && !pdfSource.startsWith('https://')) {
+        finalFetchUrl = '/pdf-stream?path=' + encodeURIComponent(pdfSource);
+      } else if (pdfSource.includes('/files/api/raw')) {
+        finalFetchUrl = '/pdf-stream?path=' + encodeURIComponent(pdfSource);
+      }
+
+      const fileName = decodeURIComponent(pdfSource.split('/').pop().split('?')[0]);
+      docTitle.innerText = fileName || 'Doküman';
+      docTitle.title = fileName;
+      document.title = fileName + ' - PDF Görüntüleyici';
+      btnDownload.href = finalFetchUrl;
+      btnDownload.download = fileName;
+
+      // Token from localStorage if FileBrowser JWT exists
+      const jwtToken = localStorage.getItem('jwt') || '';
+
+      // Load Document
+      const loadingTask = window.pdfjsLib.getDocument({
+        url: finalFetchUrl,
+        httpHeaders: jwtToken ? { 'X-Auth': jwtToken } : {},
+        withCredentials: true
+      });
+
+      loadingTask.promise.then(doc => {
+        pdfDoc = doc;
+        totalPages = doc.numPages;
+        pageCountSpan.innerText = totalPages;
+        overlayMsg.style.display = 'none';
+
+        initContainers();
+        renderVisiblePages();
+        buildThumbnails();
+      }).catch(err => {
+        console.error('PDF load error:', err);
+        showError('PDF açılamadı veya bozuk: ' + (err.message || 'Geçersiz dosya'));
+      });
+
+      function showError(text) {
+        overlayMsg.style.display = 'flex';
+        overlayMsg.innerHTML = `
+          <div style="font-size:2rem;">⚠️</div>
+          <div style="color:#ff8a80; font-weight:600;">${text}</div>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <a class="tb-btn primary" href="${finalFetchUrl}" target="_blank">Doğrudan İndir</a>
+            <button class="tb-btn" onclick="location.reload()">Tekrar Dene</button>
+          </div>
+        `;
+      }
+
+      // Prepare empty page slots
+      async function initContainers() {
+        viewerScroll.innerHTML = '';
+        pageDoms = [];
+        pageViewports = [];
+
+        // Sample first page for sizing
+        const firstPage = await pdfDoc.getPage(1);
+        const baseViewport = firstPage.getViewport({ scale: 1.0 });
+
+        for (let i = 1; i <= totalPages; i++) {
+          const wrap = document.createElement('div');
+          wrap.className = 'page-container';
+          wrap.id = 'page-wrap-' + i;
+          wrap.dataset.pageNum = i;
+
+          const badge = document.createElement('div');
+          badge.className = 'page-badge';
+          badge.innerText = `Sayfa ${i} / ${totalPages}`;
+
+          const canvas = document.createElement('canvas');
+          canvas.className = 'page-canvas';
+          canvas.dataset.pageNum = i;
+
+          // Placeholder size
+          const vp = firstPage.getViewport({ scale: scale });
+          canvas.style.width = vp.width + 'px';
+          canvas.style.height = vp.height + 'px';
+
+          wrap.appendChild(badge);
+          wrap.appendChild(canvas);
+          viewerScroll.appendChild(wrap);
+
+          pageDoms.push({ wrap, canvas, rendered: false });
+        }
+
+        updateZoomLabel();
+        setupScrollListener();
+      }
+
+      // Render page on canvas
+      async function renderPage(pageNum) {
+        if (!pdfDoc) return;
+        const pageData = pageDoms[pageNum - 1];
+        if (!pageData || pageData.rendered || renderingPages.has(pageNum)) return;
+
+        renderingPages.add(pageNum);
+        try {
+          const page = await pdfDoc.getPage(pageNum);
+          const pixelRatio = window.devicePixelRatio || 1;
+          const viewport = page.getViewport({ scale: scale });
+
+          const canvas = pageData.canvas;
+          canvas.width = viewport.width * pixelRatio;
+          canvas.height = viewport.height * pixelRatio;
+          canvas.style.width = viewport.width + 'px';
+          canvas.style.height = viewport.height + 'px';
+
+          const ctx = canvas.getContext('2d');
+          ctx.scale(pixelRatio, pixelRatio);
+
+          await page.render({
+            canvasContext: ctx,
+            viewport: viewport
+          }).promise;
+
+          pageData.rendered = true;
+        } catch (e) {
+          console.warn('Render error on page ' + pageNum, e);
+        } finally {
+          renderingPages.delete(pageNum);
+        }
+      }
+
+      // Render only pages near viewport for performance
+      function renderVisiblePages() {
+        if (!pageDoms.length) return;
+        const scrollBottom = viewerScroll.scrollTop + viewerScroll.clientHeight + 400;
+        const scrollTop = Math.max(0, viewerScroll.scrollTop - 400);
+
+        pageDoms.forEach((p, idx) => {
+          const top = p.wrap.offsetTop;
+          const bottom = top + p.wrap.offsetHeight;
+          if (bottom >= scrollTop && top <= scrollBottom) {
+            renderPage(idx + 1);
+          }
+        });
+      }
+
+      // Scroll listener to update page counter & lazy render
+      function setupScrollListener() {
+        viewerScroll.addEventListener('scroll', () => {
+          renderVisiblePages();
+
+          // Calculate current active page
+          const scrollMiddle = viewerScroll.scrollTop + viewerScroll.clientHeight / 3;
+          for (let i = 0; i < pageDoms.length; i++) {
+            const p = pageDoms[i];
+            if (p.wrap.offsetTop <= scrollMiddle && (p.wrap.offsetTop + p.wrap.offsetHeight) > scrollMiddle) {
+              if (currentPage !== i + 1) {
+                currentPage = i + 1;
+                pageNumInput.value = currentPage;
+                highlightThumbnail(currentPage);
+              }
+              break;
+            }
+          }
+        }, { passive: true });
+      }
+
+      // Thumbnails in sidebar
+      async function buildThumbnails() {
+        sidebar.innerHTML = '';
+        for (let i = 1; i <= Math.min(totalPages, 50); i++) {
+          const thumbWrap = document.createElement('div');
+          thumbWrap.className = 'thumb-wrap' + (i === 1 ? ' active' : '');
+          thumbWrap.id = 'thumb-' + i;
+
+          const canvas = document.createElement('canvas');
+          canvas.className = 'thumb-canvas';
+
+          const label = document.createElement('span');
+          label.className = 'thumb-label';
+          label.innerText = i;
+
+          thumbWrap.appendChild(canvas);
+          thumbWrap.appendChild(label);
+          sidebar.appendChild(thumbWrap);
+
+          thumbWrap.addEventListener('click', () => {
+            scrollToPage(i);
+          });
+
+          // Render thumbnail
+          pdfDoc.getPage(i).then(page => {
+            const vp = page.getViewport({ scale: 0.22 });
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            page.render({
+              canvasContext: canvas.getContext('2d'),
+              viewport: vp
+            });
+          });
+        }
+      }
+
+      function highlightThumbnail(num) {
+        document.querySelectorAll('.thumb-wrap').forEach(t => t.classList.remove('active'));
+        const active = document.getElementById('thumb-' + num);
+        if (active) {
+          active.classList.add('active');
+          active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+
+      function scrollToPage(num) {
+        const wrap = document.getElementById('page-wrap-' + num);
+        if (wrap) {
+          wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          currentPage = num;
+          pageNumInput.value = num;
+          highlightThumbnail(num);
+        }
+      }
+
+      function reRenderAll() {
+        pageDoms.forEach(p => {
+          p.rendered = false;
+        });
+        updateZoomLabel();
+        // Resize placeholders
+        pageDoms.forEach(p => {
+          p.canvas.style.width = (p.canvas.width / (window.devicePixelRatio || 1)) + 'px';
+        });
+        renderVisiblePages();
+      }
+
+      function updateZoomLabel() {
+        zoomValSpan.innerText = Math.round(scale * 100 / 1.25) + '%';
+      }
+
+      // Event Controls
+      document.getElementById('btn-prev').addEventListener('click', () => {
+        if (currentPage > 1) scrollToPage(currentPage - 1);
+      });
+      document.getElementById('btn-next').addEventListener('click', () => {
+        if (currentPage < totalPages) scrollToPage(currentPage + 1);
+      });
+      pageNumInput.addEventListener('change', () => {
+        const val = parseInt(pageNumInput.value);
+        if (val >= 1 && val <= totalPages) scrollToPage(val);
+        else pageNumInput.value = currentPage;
+      });
+
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        scale = Math.min(3.5, scale + 0.25);
+        reRenderAll();
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        scale = Math.max(0.6, scale - 0.25);
+        reRenderAll();
+      });
+      document.getElementById('btn-fit-width').addEventListener('click', async () => {
+        if (!pdfDoc) return;
+        const page = await pdfDoc.getPage(1);
+        const vp = page.getViewport({ scale: 1.0 });
+        const availWidth = viewerScroll.clientWidth - 48;
+        scale = Math.max(0.6, availWidth / vp.width);
+        reRenderAll();
+      });
+
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+        sidebar.classList.toggle('hidden');
+      });
+
+    })();
+  </script>
+</body>
+</html>
