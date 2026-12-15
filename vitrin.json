@@ -1,0 +1,7 @@
+{
+  "name": "Crawl4AI Tracker",
+  "description": "SEO sıralama takip aracı ve web paneli",
+  "start": "uv run python vitrin_run.py",
+  "port": 8080,
+  "url": "http://localhost:8080"
+}

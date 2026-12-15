@@ -16,7 +16,10 @@ from .engines import BaseEngine, KeywordRankResult
 # Google CAPTCHA çözümü için persistent Chrome profil dizini
 # noVNC'de Chromium ile bir kez manuel çözüm yapıldığında cookie burada kalıcı olarak saklanır
 CHROME_PROFILE_SEO = "/opt/data/chrome_profile_seo"
-if "PLAYWRIGHT_BROWSERS_PATH" not in os.environ or not os.path.exists(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")):
+if (
+    ("PLAYWRIGHT_BROWSERS_PATH" not in os.environ or not os.path.exists(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")))
+    and os.path.isdir("/opt/data/browsers")
+):
     os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "/opt/data/browsers"
 
 class SeoRankTracker:

@@ -516,8 +516,12 @@ def setup_proxies_and_tools(app: web.Application) -> None:
     app.router.add_get("/pdf-viewer", pdf_viewer_page_handler)
     app.router.add_get("/pdf-viewer/", pdf_viewer_page_handler)
     app.router.add_get("/pdf-stream", pdf_stream_handler)
-    app.router.add_static("/pdfjs", "/opt/data/seo_rank_tracker/static/pdfjs")
-    app.router.add_static("/pdfjs/", "/opt/data/seo_rank_tracker/static/pdfjs")
+    pdfjs_dir = "/opt/data/seo_rank_tracker/static/pdfjs"
+    if not os.path.isdir(pdfjs_dir):
+        pdfjs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "pdfjs")
+    if os.path.isdir(pdfjs_dir):
+        app.router.add_static("/pdfjs", pdfjs_dir)
+        app.router.add_static("/pdfjs/", pdfjs_dir)
     app.router.add_route("*", "/files", filebrowser_proxy_handler)
     app.router.add_route("*", "/files/{tail:.*}", filebrowser_proxy_handler)
     app.router.add_route("*", "/growth", instagram_growth_proxy_handler)

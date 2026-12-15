@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 .bridge_secret
+.vault.key
 *.pem
 *.key
 id_rsa*

@@ -6,7 +6,10 @@ import os
 import re
 import json
 import csv
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import tempfile
 import uuid
 from contextlib import contextmanager
@@ -19,8 +22,29 @@ from .engines.base import KeywordRankResult
 from .db_storage import sqlite_storage
 from .scheduling import DEFAULTS, UTC, normalize_settings, next_due, parse_timestamp, in_window, next_window, slot_still_open
 
+_DEFAULT_REPORTS_DIR = (
+    "/opt/data/seo_rank_tracker/reports"
+    if os.path.isdir("/opt/data/seo_rank_tracker")
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports")
+)
+
+
+def _flock(file_obj, blocking: bool = True) -> None:
+    if fcntl is not None:
+        flags = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(file_obj, flags)
+        return
+    if os.name == "nt":
+        import msvcrt
+        mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
+        try:
+            msvcrt.locking(file_obj.fileno(), mode, 1)
+        except OSError as exc:
+            raise BlockingIOError(str(exc)) from exc
+
+
 class StorageManager:
-    def __init__(self, base_dir: str = "/opt/data/seo_rank_tracker/reports"):
+    def __init__(self, base_dir: str = _DEFAULT_REPORTS_DIR):
         self.base_dir = base_dir
 
     def _sanitize_domain(self, domain: str) -> str:
@@ -687,7 +711,7 @@ class StorageManager:
     @contextmanager
     def _schedule_lock(self, domain):
         with open(os.path.join(self.get_domain_dir(domain), '.schedule.lock'), 'a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            _flock(lock, blocking=True)
             yield
 
     def _write_schedule(self, domain, data):
@@ -735,7 +759,7 @@ class StorageManager:
             if s.get('outcome') in ('waiting','running'):
                 with open(os.path.join(self.get_domain_dir(domain), '.schedule-run.lock'), 'a') as run_lock:
                     try:
-                        fcntl.flock(run_lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        _flock(run_lock, blocking=False)
                     except BlockingIOError:
                         return s
                     s.update(outcome='interrupted',finished_at=now.isoformat(),error='Önceki süreç tamamlanmadan kapandı')
@@ -756,7 +780,7 @@ class StorageManager:
         now = now or datetime.now(UTC)
         lock = open(os.path.join(self.get_domain_dir(domain), '.schedule-run.lock'), 'a')
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _flock(lock, blocking=False)
         except BlockingIOError:
             lock.close()
             return None

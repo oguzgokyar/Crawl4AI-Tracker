@@ -4,11 +4,26 @@ import json
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
-DB_PATH = "/opt/data/seo_rank_tracker/seo_tracker.db"
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = (
+    "/opt/data/seo_rank_tracker/seo_tracker.db"
+    if os.path.isdir("/opt/data/seo_rank_tracker")
+    else os.path.join(_BASE_DIR, "seo_tracker.db")
+)
+
+class _ClosingConnection(sqlite3.Connection):
+    """Context manager çıkışında bağlantıyı otomatik kapatan sqlite3.Connection alt sınıfı."""
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        try:
+            return super().__exit__(exc_type, exc_val, exc_tb)
+        finally:
+            self.close()
+
 
 def get_db_connection():
     """SQLite veritabanı bağlantısı açar ve yüksek performans için ayarları yapılandırır."""
-    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0, factory=_ClosingConnection)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA busy_timeout = 10000;")
@@ -139,11 +154,51 @@ def init_db():
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS vault_secrets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            encrypted_payload TEXT NOT NULL,
+            metadata_json TEXT DEFAULT '{}',
+            status TEXT DEFAULT 'active',
+            last_verified_at DATETIME,
+            last_error TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS domain_integrations (
+            domain TEXT PRIMARY KEY,
+            gsc_vault_id INTEGER REFERENCES vault_secrets(id) ON DELETE SET NULL,
+            gsc_site_url TEXT DEFAULT '',
+            ga4_vault_id INTEGER REFERENCES vault_secrets(id) ON DELETE SET NULL,
+            ga4_property_id TEXT DEFAULT '',
+            gads_vault_id INTEGER REFERENCES vault_secrets(id) ON DELETE SET NULL,
+            gads_customer_id TEXT DEFAULT '',
+            gads_login_customer_id TEXT DEFAULT '',
+            llm_vault_id INTEGER REFERENCES vault_secrets(id) ON DELETE SET NULL,
+            llm_model TEXT DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS keyword_discoveries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            domain TEXT NOT NULL,
+            keyword TEXT NOT NULL,
+            source TEXT NOT NULL,
+            metrics_json TEXT DEFAULT '{}',
+            status TEXT DEFAULT 'candidate',
+            discovered_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(domain, keyword, source)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_rankings_lookup ON rankings(domain, keyword, engine, device, search_type);
         CREATE INDEX IF NOT EXISTS idx_rankings_scanned_at ON rankings(domain, scanned_at);
         CREATE INDEX IF NOT EXISTS idx_scan_runs_domain ON scan_runs(domain, scanned_at);
         CREATE INDEX IF NOT EXISTS idx_indexnow_submissions_domain ON indexnow_submissions(domain, submitted_at);
         CREATE INDEX IF NOT EXISTS idx_backlink_submissions_domain ON backlink_submissions(domain, submitted_at);
+        CREATE INDEX IF NOT EXISTS idx_vault_secrets_provider ON vault_secrets(provider);
+        CREATE INDEX IF NOT EXISTS idx_kw_discoveries_domain ON keyword_discoveries(domain, source, status);
         """)
         conn.commit()
 
@@ -624,6 +679,275 @@ class SqliteStorage:
                     WHERE id = ?
                 """, (count, today_str, key_id))
             conn.commit()
+
+    # =========================================================================
+    # VAULT (ŞİFRELİ KİMLİK BİLGİSİ KASASI) & ENTEGRASYONLAR
+    # =========================================================================
+
+    def list_vault_secrets_raw(self, provider: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Vault kayıtlarını ham (şifreli payload ile) listeler."""
+        with get_db_connection() as conn:
+            if provider:
+                rows = conn.execute(
+                    "SELECT * FROM vault_secrets WHERE provider = ? ORDER BY id DESC",
+                    (provider.strip().lower(),)
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM vault_secrets ORDER BY id DESC").fetchall()
+            return [dict(r) for r in rows]
+
+    def get_vault_secret_raw(self, secret_id: int) -> Optional[Dict[str, Any]]:
+        """Tek bir vault kaydını döndürür."""
+        with get_db_connection() as conn:
+            row = conn.execute("SELECT * FROM vault_secrets WHERE id = ?", (secret_id,)).fetchone()
+            return dict(row) if row else None
+
+    def insert_vault_secret(
+        self,
+        name: str,
+        provider: str,
+        encrypted_payload: str,
+        metadata_json: str = "{}",
+        status: str = "active"
+    ) -> int:
+        """Yeni vault kaydı oluşturur."""
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with get_db_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("""
+                INSERT INTO vault_secrets (name, provider, encrypted_payload, metadata_json, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (name.strip(), provider.strip().lower(), encrypted_payload, metadata_json, status, now_str, now_str))
+            conn.commit()
+            return cur.lastrowid
+
+    def update_vault_secret_row(
+        self,
+        secret_id: int,
+        name: Optional[str] = None,
+        encrypted_payload: Optional[str] = None,
+        metadata_json: Optional[str] = None,
+        status: Optional[str] = None,
+        last_verified_at: Optional[str] = None,
+        last_error: Optional[str] = None,
+        clear_error: bool = False
+    ) -> bool:
+        """Mevcut vault kaydını günceller."""
+        fields = []
+        values: List[Any] = []
+        if name is not None:
+            fields.append("name = ?")
+            values.append(name.strip())
+        if encrypted_payload is not None:
+            fields.append("encrypted_payload = ?")
+            values.append(encrypted_payload)
+        if metadata_json is not None:
+            fields.append("metadata_json = ?")
+            values.append(metadata_json)
+        if status is not None:
+            fields.append("status = ?")
+            values.append(status)
+        if last_verified_at is not None:
+            fields.append("last_verified_at = ?")
+            values.append(last_verified_at)
+        if clear_error:
+            fields.append("last_error = NULL")
+        elif last_error is not None:
+            fields.append("last_error = ?")
+            values.append(last_error)
+
+        if not fields:
+            return False
+
+        fields.append("updated_at = ?")
+        values.append(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        values.append(secret_id)
+
+        with get_db_connection() as conn:
+            conn.execute(f"UPDATE vault_secrets SET {', '.join(fields)} WHERE id = ?", values)
+            conn.commit()
+            return True
+
+    def delete_vault_secret_row(self, secret_id: int) -> bool:
+        """Vault kaydını siler ve domain entegrasyon referanslarını temizler."""
+        with get_db_connection() as conn:
+            conn.execute("UPDATE domain_integrations SET gsc_vault_id = NULL WHERE gsc_vault_id = ?", (secret_id,))
+            conn.execute("UPDATE domain_integrations SET ga4_vault_id = NULL WHERE ga4_vault_id = ?", (secret_id,))
+            conn.execute("UPDATE domain_integrations SET gads_vault_id = NULL WHERE gads_vault_id = ?", (secret_id,))
+            conn.execute("UPDATE domain_integrations SET llm_vault_id = NULL WHERE llm_vault_id = ?", (secret_id,))
+            cur = conn.execute("DELETE FROM vault_secrets WHERE id = ?", (secret_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def get_domain_integration(self, domain: str) -> Dict[str, Any]:
+        """Alan adına bağlı GSC, GA4, Google Ads ve LLM ayarlarını döner."""
+        clean_domain = domain.lower().strip()
+        with get_db_connection() as conn:
+            row = conn.execute("SELECT * FROM domain_integrations WHERE domain = ?", (clean_domain,)).fetchone()
+            if row:
+                return dict(row)
+        return {
+            "domain": clean_domain,
+            "gsc_vault_id": None,
+            "gsc_site_url": "",
+            "ga4_vault_id": None,
+            "ga4_property_id": "",
+            "gads_vault_id": None,
+            "gads_customer_id": "",
+            "gads_login_customer_id": "",
+            "llm_vault_id": None,
+            "llm_model": "",
+            "updated_at": None,
+        }
+
+    def save_domain_integration(self, domain: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Alan adı entegrasyon eşleştirmelerini kaydeder."""
+        clean_domain = domain.lower().strip()
+        current = self.get_domain_integration(clean_domain)
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        def _opt_int(val):
+            if val in (None, "", 0, "0"):
+                return None
+            return int(val)
+
+        merged = {
+            "gsc_vault_id": _opt_int(data.get("gsc_vault_id")) if "gsc_vault_id" in data else current["gsc_vault_id"],
+            "gsc_site_url": (data.get("gsc_site_url") if "gsc_site_url" in data else current["gsc_site_url"] or "").strip(),
+            "ga4_vault_id": _opt_int(data.get("ga4_vault_id")) if "ga4_vault_id" in data else current["ga4_vault_id"],
+            "ga4_property_id": (data.get("ga4_property_id") if "ga4_property_id" in data else current["ga4_property_id"] or "").strip(),
+            "gads_vault_id": _opt_int(data.get("gads_vault_id")) if "gads_vault_id" in data else current["gads_vault_id"],
+            "gads_customer_id": (data.get("gads_customer_id") if "gads_customer_id" in data else current["gads_customer_id"] or "").strip(),
+            "gads_login_customer_id": (data.get("gads_login_customer_id") if "gads_login_customer_id" in data else current["gads_login_customer_id"] or "").strip(),
+            "llm_vault_id": _opt_int(data.get("llm_vault_id")) if "llm_vault_id" in data else current["llm_vault_id"],
+            "llm_model": (data.get("llm_model") if "llm_model" in data else current["llm_model"] or "").strip(),
+        }
+
+        with get_db_connection() as conn:
+            conn.execute("""
+                INSERT OR REPLACE INTO domain_integrations (
+                    domain, gsc_vault_id, gsc_site_url, ga4_vault_id, ga4_property_id,
+                    gads_vault_id, gads_customer_id, gads_login_customer_id,
+                    llm_vault_id, llm_model, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                clean_domain,
+                merged["gsc_vault_id"],
+                merged["gsc_site_url"],
+                merged["ga4_vault_id"],
+                merged["ga4_property_id"],
+                merged["gads_vault_id"],
+                merged["gads_customer_id"],
+                merged["gads_login_customer_id"],
+                merged["llm_vault_id"],
+                merged["llm_model"],
+                now_str,
+            ))
+            conn.commit()
+        return self.get_domain_integration(clean_domain)
+
+    # =========================================================================
+    # ANAHTAR KELİME KEŞİF ADAY HAVUZU (DISCOVERIES)
+    # =========================================================================
+
+    def save_keyword_discoveries(self, domain: str, source: str, items: List[Dict[str, Any]]) -> int:
+        """Keşfedilen anahtar kelime adaylarını domain+source bazında kaydeder/günceller."""
+        clean_domain = domain.lower().strip()
+        clean_source = source.lower().strip()
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        saved = 0
+        with get_db_connection() as conn:
+            for item in items:
+                kw = (item.get("keyword") or "").strip()
+                if not kw:
+                    continue
+                metrics = item.get("metrics") or {
+                    k: v for k, v in item.items() if k not in ("keyword", "source", "status")
+                }
+                metrics_json = json.dumps(metrics, ensure_ascii=False)
+                existing = conn.execute(
+                    "SELECT id, status FROM keyword_discoveries WHERE domain = ? AND keyword = ? AND source = ?",
+                    (clean_domain, kw, clean_source)
+                ).fetchone()
+                if existing:
+                    conn.execute(
+                        "UPDATE keyword_discoveries SET metrics_json = ?, discovered_at = ? WHERE id = ?",
+                        (metrics_json, now_str, existing["id"])
+                    )
+                else:
+                    conn.execute("""
+                        INSERT INTO keyword_discoveries (domain, keyword, source, metrics_json, status, discovered_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (clean_domain, kw, clean_source, metrics_json, item.get("status", "candidate"), now_str))
+                saved += 1
+            conn.commit()
+        return saved
+
+    def list_keyword_discoveries(
+        self,
+        domain: str,
+        source: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 1000
+    ) -> List[Dict[str, Any]]:
+        """Domain için keşfedilmiş aday kelimeleri listeler."""
+        clean_domain = domain.lower().strip()
+        clauses = ["domain = ?"]
+        params: List[Any] = [clean_domain]
+        if source and source != "all":
+            clauses.append("source = ?")
+            params.append(source.lower().strip())
+        if status and status != "all":
+            clauses.append("status = ?")
+            params.append(status.lower().strip())
+        params.append(limit)
+        sql = f"""
+            SELECT id, domain, keyword, source, metrics_json, status, discovered_at
+            FROM keyword_discoveries
+            WHERE {' AND '.join(clauses)}
+            ORDER BY discovered_at DESC, id DESC
+            LIMIT ?
+        """
+        with get_db_connection() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            out = []
+            for r in rows:
+                d = dict(r)
+                try:
+                    d["metrics"] = json.loads(d.pop("metrics_json") or "{}")
+                except Exception:
+                    d["metrics"] = {}
+                out.append(d)
+            return out
+
+    def update_keyword_discovery_status(self, domain: str, keywords: List[str], status: str) -> int:
+        """Belirtilen aday kelimelerin durumunu ('added', 'ignored', 'candidate') günceller."""
+        clean_domain = domain.lower().strip()
+        cleaned = [k.strip() for k in keywords if k and k.strip()]
+        if not cleaned:
+            return 0
+        with get_db_connection() as conn:
+            placeholders = ",".join("?" for _ in cleaned)
+            cur = conn.execute(
+                f"UPDATE keyword_discoveries SET status = ? WHERE domain = ? AND keyword IN ({placeholders})",
+                [status, clean_domain, *cleaned]
+            )
+            conn.commit()
+            return cur.rowcount
+
+    def clear_keyword_discoveries(self, domain: str, source: Optional[str] = None) -> int:
+        """Domain için aday kelime önbelleğini temizler."""
+        clean_domain = domain.lower().strip()
+        with get_db_connection() as conn:
+            if source and source != "all":
+                cur = conn.execute(
+                    "DELETE FROM keyword_discoveries WHERE domain = ? AND source = ?",
+                    (clean_domain, source.lower().strip())
+                )
+            else:
+                cur = conn.execute("DELETE FROM keyword_discoveries WHERE domain = ?", (clean_domain,))
+            conn.commit()
+            return cur.rowcount
 
 # Singleton örnek
 sqlite_storage = SqliteStorage()

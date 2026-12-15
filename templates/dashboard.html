@@ -576,8 +576,8 @@
             <!-- ============================================================= -->
             <!-- 3. SAYFA: ANAHTAR KELİME HAVUZU -->
             <!-- ============================================================= -->
-            <section id="view-keywords" class="space-y-4 hidden">
-                <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-xl max-w-4xl mx-auto">
+            <section id="view-keywords" class="space-y-5 hidden">
+                <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-xl max-w-6xl mx-auto">
                     <div class="flex items-center justify-between border-b border-slate-800 pb-4 mb-5">
                         <div>
                             <h2 class="text-base font-bold text-white flex items-center gap-2">
@@ -632,6 +632,269 @@
                         
                         <div id="excludedKeywordsChipsContainer" class="flex flex-wrap gap-2 p-3 bg-rose-950/20 rounded-xl border border-rose-900/30 min-h-[70px] max-h-48 overflow-y-auto items-start">
                             <span class="text-xs text-slate-500 italic p-2">Hariç tutulan kelime yok.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AKILLI ANAHTAR KELİME KEŞİF ARACI & VAULT ENTEGRASYONU -->
+                <div class="glass-panel rounded-2xl p-5 sm:p-6 shadow-xl max-w-6xl mx-auto space-y-5">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                        <div>
+                            <h2 class="text-base font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles text-cyan-400"></i> Akıllı Anahtar Kelime Keşif Aracı
+                            </h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Search Console, Google Ads, Google Analytics ve CLIProxyAPI LLM site taraması ile yeni anahtar kelimeler tespit edin</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div id="discoveryConnectionBadges" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">Bağlantılar yükleniyor...</span>
+                            </div>
+                            <button type="button" onclick="openVaultModal('domain')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-vault"></i> Kasa & Kaynak Bağlantıları
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- KAYNAK SEKMELERİ -->
+                    <div class="flex flex-wrap gap-2 border-b border-slate-800/80 pb-3">
+                        <button type="button" onclick="switchDiscoveryTab('gsc')" id="disc-tab-gsc" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-magnifying-glass-chart"></i> Webmaster (GSC)
+                        </button>
+                        <button type="button" onclick="switchDiscoveryTab('google_ads')" id="disc-tab-google_ads" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 hover:text-white border border-slate-800 flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-rectangle-ad"></i> Google Ads
+                        </button>
+                        <button type="button" onclick="switchDiscoveryTab('ga4')" id="disc-tab-ga4" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 hover:text-white border border-slate-800 flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-chart-line"></i> Google Analytics (GA4)
+                        </button>
+                        <button type="button" onclick="switchDiscoveryTab('llm')" id="disc-tab-llm" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 hover:text-white border border-slate-800 flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-robot"></i> LLM Site Tarama (CLIProxyAPI)
+                        </button>
+                    </div>
+
+                    <!-- PANEL 1: WEBMASTER / SEARCH CONSOLE -->
+                    <div id="disc-panel-gsc" class="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">GSC Mülkü (Site URL)</label>
+                                <input type="text" id="discGscSiteUrl" placeholder="sc-domain:ornek.com"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Tarih Aralığı</label>
+                                <select id="discGscDays" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                                    <option value="7">Son 7 Gün</option>
+                                    <option value="28" selected>Son 28 Gün</option>
+                                    <option value="90">Son 90 Gün</option>
+                                    <option value="180">Son 6 Ay</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Filtre Stratejisi</label>
+                                <select id="discGscFilter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                                    <option value="all">Tüm Arama Sorguları</option>
+                                    <option value="opportunities">Fırsatlar (4-35. Sıra / Düşük CTR)</option>
+                                    <option value="top_clicks">En Çok Tıklama Alanlar</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Min. Gösterim</label>
+                                <input type="number" id="discGscMinImp" value="5" min="1"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-[11px] text-slate-400">Google Search Console üzerinden sitenizin gerçek gösterim aldığı sorguları çeker.</span>
+                            <button type="button" onclick="runGscDiscovery()" id="btnRunGsc" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-cloud-arrow-down"></i> Search Console'dan Çek
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- PANEL 2: GOOGLE ADS -->
+                    <div id="disc-panel-google_ads" class="hidden p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Veri Modu</label>
+                                <select id="discAdsMode" onchange="toggleAdsModeFields()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                                    <option value="ideas">Keyword Planner Fikirleri (Hacim + Rekabet)</option>
+                                    <option value="search_terms">Kampanya Arama Terimleri (search_term_view)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Müşteri ID (Customer ID)</label>
+                                <input type="text" id="discAdsCustomerId" placeholder="123-456-7890"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Lokasyon / Dil</label>
+                                <select id="discAdsLocation" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                                    <option value="tr">Türkiye (TR / Türkçe)</option>
+                                    <option value="us">United States (EN)</option>
+                                    <option value="de">Deutschland (DE)</option>
+                                    <option value="uk">United Kingdom (EN)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Maks. Sonuç</label>
+                                <input type="number" id="discAdsLimit" value="150" min="10" max="1000"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                        </div>
+                        <div id="discAdsSeedsWrapper">
+                            <label class="block text-[11px] text-slate-400 mb-1">Tohum Kelimeler (Opsiyonel — boş bırakılırsa domain URL üzerinden fikir üretilir)</label>
+                            <input type="text" id="discAdsSeeds" placeholder="pergola tente, bioklimatik pergola, kış bahçesi..."
+                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-[11px] text-slate-400">Not: Canlı Keyword Planner hacimleri için onaylı (Basic/Standard) Google Ads Developer Token gerekir.</span>
+                            <button type="button" onclick="runGoogleAdsDiscovery()" id="btnRunGads" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-bolt"></i> Google Ads'den Çek
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- PANEL 3: GOOGLE ANALYTICS (GA4) -->
+                    <div id="disc-panel-ga4" class="hidden p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">GA4 Property ID</label>
+                                <input type="text" id="discGa4PropertyId" placeholder="properties/123456789"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Tarih Aralığı</label>
+                                <select id="discGa4Days" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                                    <option value="7">Son 7 Gün</option>
+                                    <option value="28" selected>Son 28 Gün</option>
+                                    <option value="90">Son 90 Gün</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end justify-end">
+                                <button type="button" onclick="runGa4Discovery()" id="btnRunGa4" class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white transition flex items-center justify-center gap-1.5">
+                                    <i class="fa-solid fa-chart-simple"></i> GA4 Verilerini Çek
+                                </button>
+                            </div>
+                        </div>
+                        <div id="ga4LandingPagesBox" class="hidden pt-2 border-t border-slate-800/80 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-emerald-400">En Çok Organik Trafik Alan Açılış Sayfaları (LLM Taramasına Aktarılabilir)</span>
+                                <button type="button" onclick="sendGa4PagesToLlm()" class="text-[11px] text-cyan-400 hover:underline">
+                                    <i class="fa-solid fa-robot mr-1"></i> Bu Sayfaları LLM ile Tara
+                                </button>
+                            </div>
+                            <div id="ga4LandingPagesList" class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto"></div>
+                        </div>
+                    </div>
+
+                    <!-- PANEL 4: LLM SITE TARAMA (CLIPROXYAPI) -->
+                    <div id="disc-panel-llm" class="hidden p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">CLIProxyAPI Model</label>
+                                <div class="flex gap-1.5">
+                                    <input type="text" id="discLlmModel" list="discLlmModelsDatalist" placeholder="Varsayılan model"
+                                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500">
+                                    <datalist id="discLlmModelsDatalist"></datalist>
+                                    <button type="button" onclick="refreshCliproxyModelsForDomain()" title="Modelleri Yükle" class="px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 text-xs">
+                                        <i class="fa-solid fa-rotate"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Taranacak Maks. Sayfa</label>
+                                <input type="number" id="discLlmMaxPages" value="15" min="1" max="30"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Üretilecek Kelime Adedi</label>
+                                <input type="number" id="discLlmTargetCount" value="30" min="5" max="100"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Özel Sitemap URL (Opsiyonel)</label>
+                                <input type="text" id="discLlmSitemapUrl" placeholder="Otomatik algıla"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-cyan-500">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                            <div class="sm:col-span-2">
+                                <input type="text" id="discLlmExtraInstructions" placeholder="Ek LLM talimatı (örn: B2B odaklan, İstanbul ilçelerini dahil et, fiyat sorgularını çıkar...)"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div class="flex items-center justify-end gap-3">
+                                <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                                    <input type="checkbox" id="discLlmUseGa4Pages" checked class="rounded bg-slate-900 border-slate-700 text-cyan-500">
+                                    <span>GA4 sayfalarını önceliklendir</span>
+                                </label>
+                                <button type="button" onclick="runLlmDiscovery()" id="btnRunLlm" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white transition flex items-center gap-1.5 shrink-0">
+                                    <i class="fa-solid fa-sparkles"></i> Siteyi Tara & Üret
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ADAY ANAHTAR KELİME ÖNİZLEME & ELEME TABLOSU -->
+                    <div class="space-y-3 pt-2">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs font-bold text-white mr-1">Keşfedilen Adaylar:</span>
+                                <button type="button" onclick="setDiscoverySourceFilter('all')" id="disc-src-all" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Tümü</button>
+                                <button type="button" onclick="setDiscoverySourceFilter('gsc')" id="disc-src-gsc" class="px-2.5 py-1 rounded-lg text-[11px] bg-slate-900 text-slate-400 border border-slate-800">GSC</button>
+                                <button type="button" onclick="setDiscoverySourceFilter('google_ads')" id="disc-src-google_ads" class="px-2.5 py-1 rounded-lg text-[11px] bg-slate-900 text-slate-400 border border-slate-800">Google Ads</button>
+                                <button type="button" onclick="setDiscoverySourceFilter('ga4')" id="disc-src-ga4" class="px-2.5 py-1 rounded-lg text-[11px] bg-slate-900 text-slate-400 border border-slate-800">GA4</button>
+                                <button type="button" onclick="setDiscoverySourceFilter('llm')" id="disc-src-llm" class="px-2.5 py-1 rounded-lg text-[11px] bg-slate-900 text-slate-400 border border-slate-800">LLM</button>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                                    <input type="checkbox" id="discOnlyNewCheck" checked onchange="renderDiscoveriesTable()" class="rounded bg-slate-900 border-slate-700 text-cyan-500">
+                                    <span>Sadece Havuzda Olmayanlar</span>
+                                </label>
+                                <input type="text" id="discSearchInput" oninput="renderDiscoveriesTable()" placeholder="Adaylarda ara..."
+                                    class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 w-40">
+                                <button type="button" onclick="clearDiscoveriesCache()" class="px-2.5 py-1 rounded-lg text-[11px] bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-300 border border-slate-800 transition" title="Aday önbelleğini temizle">
+                                    <i class="fa-solid fa-broom"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                            <div class="flex items-center gap-2 text-xs text-slate-300">
+                                <button type="button" onclick="selectAllNewDiscoveries()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[11px] font-medium">
+                                    Tüm Yenileri Seç
+                                </button>
+                                <button type="button" onclick="clearDiscoverySelection()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]">
+                                    Seçimi Temizle
+                                </button>
+                                <span id="discSelectedCountLabel" class="text-[11px] text-slate-400 font-mono">0 seçili</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="applySelectedDiscoveries('exclude')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">
+                                    <i class="fa-solid fa-ban mr-1"></i> Hariç Tutulanlara Gönder
+                                </button>
+                                <button type="button" onclick="applySelectedDiscoveries('add')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> Seçilenleri Aktif Havuza Ekle
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto max-h-96 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/60">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead class="sticky top-0 bg-slate-900/95 backdrop-blur border-b border-slate-800 text-slate-400 z-10">
+                                    <tr>
+                                        <th class="py-2.5 px-3 w-8"><input type="checkbox" id="discCheckAllVisible" onchange="toggleAllVisibleDiscoveries(this.checked)" class="rounded bg-slate-900 border-slate-700"></th>
+                                        <th class="py-2.5 px-3">Anahtar Kelime</th>
+                                        <th class="py-2.5 px-3">Kaynak</th>
+                                        <th class="py-2.5 px-3">Metrikler / Niyet</th>
+                                        <th class="py-2.5 px-3">Hedef URL / Not</th>
+                                        <th class="py-2.5 px-3 text-center">Havuz Durumu</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="discoveriesTableBody" class="divide-y divide-slate-800/60">
+                                    <tr>
+                                        <td colspan="6" class="py-8 text-center text-slate-500">Henüz keşfedilmiş aday anahtar kelime yok. Yukarıdan bir kaynak seçip veri çekin.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -1040,6 +1303,9 @@
                             <p class="text-xs text-slate-400 mt-0.5">Google Custom Search JSON API anahtarlarını ekleyin; sistem kotayı sırayla tüketerek CAPTCHA'sız tarama yapsın</p>
                         </div>
                         <div class="flex items-center gap-2">
+                            <button type="button" onclick="openVaultModal('vault')" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i class="fa-solid fa-vault"></i> Şifreli Vault Kasasını Yönet
+                            </button>
                             <span id="googleKeyTotalBadge" class="text-xs px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30 font-medium">0 Aktif Anahtar</span>
                         </div>
                     </div>
@@ -1271,6 +1537,144 @@
         </div>
     </div>
 
+    <!-- VAULT (ŞİFRELİ KASA) & ALAN ADI ENTEGRASYON MODALI -->
+    <div id="vaultIntegrationModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-700/80 bg-slate-950 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30">
+                        <i class="fa-solid fa-vault text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Şifreli Kimlik Kasası (Vault) & Alan Adı Bağlantıları</h3>
+                        <p id="vaultModalStatusSubtitle" class="text-[11px] text-slate-400">Fernet AES-128 ile şifrelenmiş API & OAuth erişim yönetimi</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeVaultModal()" class="text-slate-400 hover:text-white p-1.5">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <div class="flex gap-2 border-b border-slate-800 pb-2.5">
+                <button type="button" onclick="switchVaultModalTab('domain')" id="vaultModalTabDomain" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                    Alan Adı Kaynak Eşleştirme
+                </button>
+                <button type="button" onclick="switchVaultModalTab('vault')" id="vaultModalTabVault" class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800">
+                    Vault Profilleri (Kasa)
+                </button>
+            </div>
+
+            <!-- MODAL TAB 1: DOMAIN INTEGRATION MAPPING -->
+            <div id="vaultModalBodyDomain" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- GSC -->
+                    <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                        <div class="text-xs font-bold text-cyan-300 flex items-center gap-1.5"><i class="fa-solid fa-magnifying-glass-chart"></i> Google Search Console</div>
+                        <select id="mapGscVaultId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="mapGscSiteUrl" list="mapGscSitesDatalist" placeholder="sc-domain:ornek.com veya https://ornek.com/"
+                                class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+                            <datalist id="mapGscSitesDatalist"></datalist>
+                            <button type="button" onclick="loadGscSitesIntoModal()" class="px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 text-xs" title="Mülkleri Listele">
+                                <i class="fa-solid fa-list"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- GA4 -->
+                    <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                        <div class="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><i class="fa-solid fa-chart-line"></i> Google Analytics 4 (GA4)</div>
+                        <select id="mapGa4VaultId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="mapGa4PropertyId" list="mapGa4PropsDatalist" placeholder="properties/123456789"
+                                class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+                            <datalist id="mapGa4PropsDatalist"></datalist>
+                            <button type="button" onclick="loadGa4PropsIntoModal()" class="px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs" title="Mülkleri Listele">
+                                <i class="fa-solid fa-list"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Google Ads -->
+                    <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                        <div class="text-xs font-bold text-amber-300 flex items-center gap-1.5"><i class="fa-solid fa-rectangle-ad"></i> Google Ads</div>
+                        <select id="mapGadsVaultId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="mapGadsCustomerId" list="mapGadsCustDatalist" placeholder="Customer ID (123-456-7890)"
+                                class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+                            <datalist id="mapGadsCustDatalist"></datalist>
+                            <button type="button" onclick="loadAdsCustomersIntoModal()" class="px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 text-xs" title="Müşteri ID Listele">
+                                <i class="fa-solid fa-list"></i>
+                            </button>
+                        </div>
+                        <input type="text" id="mapGadsLoginCid" placeholder="MCC Login Customer ID (Opsiyonel)"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-mono">
+                    </div>
+
+                    <!-- CLIProxyAPI LLM -->
+                    <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                        <div class="text-xs font-bold text-fuchsia-300 flex items-center gap-1.5"><i class="fa-solid fa-robot"></i> CLIProxyAPI (LLM Site Analizi)</div>
+                        <select id="mapLlmVaultId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"></select>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="mapLlmModel" list="mapLlmModelsDatalist" placeholder="Model adı (örn: gemini-2.5-flash)"
+                                class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono">
+                            <datalist id="mapLlmModelsDatalist"></datalist>
+                            <button type="button" onclick="loadLlmModelsIntoModal()" class="px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-fuchsia-400 border border-slate-700 text-xs" title="Modelleri Getir">
+                                <i class="fa-solid fa-list"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+                    <span class="text-[11px] text-slate-400">Önce "Vault Profilleri" sekmesinden kimlik bilgilerinizi ekleyin, ardından burada seçili domain ile eşleştirin.</span>
+                    <button type="button" onclick="saveDomainIntegrationFromModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Alan Adı Bağlantılarını Kaydet
+                    </button>
+                </div>
+            </div>
+
+            <!-- MODAL TAB 2: VAULT PROFILES -->
+            <div id="vaultModalBodyVault" class="hidden space-y-4">
+                <form id="vaultSecretForm" onsubmit="handleCreateVaultSecret(event)" class="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Profil Adı</label>
+                            <input type="text" id="vSecName" required placeholder="Örn: Ajans Google Hesabı / Lokal CLIProxy"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Sağlayıcı Türü</label>
+                            <select id="vSecProvider" onchange="renderVaultProviderFields()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                                <option value="cliproxy">CLIProxyAPI (LLM / OpenAI Uyumlu)</option>
+                                <option value="google_oauth">Google OAuth 2.0 (GSC + GA4 + Ads)</option>
+                                <option value="google_service_account">Google Service Account JSON (GSC + GA4)</option>
+                                <option value="google_ads">Google Ads (Developer Token + OAuth)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="vSecDynamicFields" class="space-y-2.5"></div>
+
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                        <button type="submit" id="btnSaveVaultSecret" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-lock"></i> Şifrele ve Kasaya Ekle
+                        </button>
+                    </div>
+                </form>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold text-slate-300">Kasada Kayıtlı Profiller</h4>
+                        <button type="button" onclick="loadVaultSecrets()" class="text-[11px] text-cyan-400 hover:underline"><i class="fa-solid fa-rotate mr-1"></i>Yenile</button>
+                    </div>
+                    <div id="vaultSecretsList" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        <div class="text-xs text-slate-500 p-3 text-center">Yükleniyor...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- JAVASCRIPT MOTORU -->
     <script>
         let ws = null;
@@ -1304,6 +1708,7 @@
             } else if (viewName === 'keywords' && currentDomain) {
                 // Kelime havuzuna geçildiğinde en güncel listeyi sunucudan tazele
                 loadKeywordsData(currentDomain);
+                loadDiscoverySection(currentDomain);
             } else if (viewName === 'scan' && currentDomain) {
                 document.getElementById('domainInput').value = currentDomain;
                 loadScanTasksList();
@@ -1755,6 +2160,7 @@
             await Promise.all([
                 loadRankingsForEngine(domain, currentActiveEngine),
                 loadKeywordsData(domain),
+                loadDiscoverySection(domain),
                 loadScheduleData(domain),
                 loadHistoryDropdown(domain),
                 loadScanTasksList(),
@@ -3499,6 +3905,780 @@
                     btn.innerHTML = '<i class="fa-solid fa-check"></i> Çözdüm, Taramayı Devam Ettir';
                 }
             }
+        }
+
+        // =========================================================================
+        // VAULT (ŞİFRELİ KASA) & ÇOK KAYNAKLI ANAHTAR KELİME KEŞİF MOTORU
+        // =========================================================================
+
+        let vaultSecretsCache = [];
+        let currentDomainIntegration = {};
+        let currentDiscoveriesList = [];
+        let selectedDiscoveryKeys = new Set();
+        let discoverySourceFilter = 'all';
+        let ga4TopLandingPagesCache = [];
+
+        function escapeHtmlText(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function switchDiscoveryTab(tabName) {
+            ['gsc', 'google_ads', 'ga4', 'llm'].forEach(t => {
+                const btn = document.getElementById('disc-tab-' + t);
+                const panel = document.getElementById('disc-panel-' + t);
+                if (panel) panel.classList.toggle('hidden', t !== tabName);
+                if (btn) {
+                    btn.className = t === tabName
+                        ? 'px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center gap-1.5 transition'
+                        : 'px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 hover:text-white border border-slate-800 flex items-center gap-1.5 transition';
+                }
+            });
+        }
+
+        function toggleAdsModeFields() {
+            const mode = document.getElementById('discAdsMode')?.value || 'ideas';
+            const wrap = document.getElementById('discAdsSeedsWrapper');
+            if (wrap) wrap.classList.toggle('hidden', mode === 'search_terms');
+        }
+
+        async function loadDiscoverySection(domain) {
+            if (!domain) return;
+            await Promise.all([
+                loadVaultSecrets(),
+                loadDomainIntegration(domain),
+                loadDiscoveriesList(domain),
+            ]);
+        }
+
+        async function loadVaultSecrets() {
+            try {
+                const [secRes, statusRes] = await Promise.all([
+                    fetch('/api/vault/secrets'),
+                    fetch('/api/vault/status'),
+                ]);
+                const secData = await secRes.json();
+                const statusData = await statusRes.json();
+                vaultSecretsCache = secData.secrets || [];
+
+                const sub = document.getElementById('vaultModalStatusSubtitle');
+                if (sub && statusData.success) {
+                    sub.innerText = `Fernet AES-128 Şifreli Kasa · Anahtar: ${statusData.key_source} · ${statusData.total_secrets} profil`;
+                }
+                renderVaultSecretsList();
+                populateIntegrationDropdowns();
+                renderDiscoveryConnectionBadges();
+            } catch (err) {
+                console.error('Vault yükleme hatası:', err);
+            }
+        }
+
+        async function loadDomainIntegration(domain) {
+            if (!domain) return;
+            try {
+                const res = await fetch(`/api/integrations/${encodeURIComponent(domain)}`);
+                const data = await res.json();
+                currentDomainIntegration = data.integration || {};
+                const gscInput = document.getElementById('discGscSiteUrl');
+                const ga4Input = document.getElementById('discGa4PropertyId');
+                const gadsInput = document.getElementById('discAdsCustomerId');
+                const llmModelInput = document.getElementById('discLlmModel');
+
+                if (gscInput) gscInput.value = currentDomainIntegration.gsc_site_url || `sc-domain:${domain}`;
+                if (ga4Input) ga4Input.value = currentDomainIntegration.ga4_property_id || '';
+                if (gadsInput) gadsInput.value = currentDomainIntegration.gads_customer_id || '';
+                if (llmModelInput) llmModelInput.value = currentDomainIntegration.llm_model || '';
+
+                populateIntegrationDropdowns();
+                renderDiscoveryConnectionBadges();
+            } catch (err) {
+                console.error('Domain entegrasyon hatası:', err);
+            }
+        }
+
+        function renderDiscoveryConnectionBadges() {
+            const container = document.getElementById('discoveryConnectionBadges');
+            if (!container) return;
+            const integ = currentDomainIntegration || {};
+            const hasVault = vaultSecretsCache.length > 0;
+            const badge = (label, ok) => ok
+                ? `<span class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium"><i class="fa-solid fa-circle-check mr-1 text-[10px]"></i>${label}</span>`
+                : `<span class="px-2 py-1 rounded-lg bg-slate-900 text-slate-400 border border-slate-800"><i class="fa-regular fa-circle mr-1 text-[10px]"></i>${label}</span>`;
+
+            container.innerHTML = [
+                badge(`Vault (${vaultSecretsCache.length})`, hasVault),
+                badge('GSC', Boolean(integ.gsc_vault_id)),
+                badge('Google Ads', Boolean(integ.gads_vault_id && integ.gads_customer_id)),
+                badge('GA4', Boolean(integ.ga4_vault_id && integ.ga4_property_id)),
+                badge('LLM', Boolean(integ.llm_vault_id)),
+            ].join('');
+        }
+
+        function openVaultModal(tab = 'domain') {
+            document.getElementById('vaultIntegrationModal').classList.remove('hidden');
+            switchVaultModalTab(tab);
+            renderVaultProviderFields();
+            loadVaultSecrets();
+            if (currentDomain) loadDomainIntegration(currentDomain);
+        }
+
+        function closeVaultModal() {
+            document.getElementById('vaultIntegrationModal').classList.add('hidden');
+        }
+
+        function switchVaultModalTab(tab) {
+            const isDomain = tab === 'domain';
+            document.getElementById('vaultModalBodyDomain').classList.toggle('hidden', !isDomain);
+            document.getElementById('vaultModalBodyVault').classList.toggle('hidden', isDomain);
+            document.getElementById('vaultModalTabDomain').className = isDomain
+                ? 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                : 'px-3.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800';
+            document.getElementById('vaultModalTabVault').className = !isDomain
+                ? 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                : 'px-3.5 py-1.5 rounded-xl text-xs font-medium bg-slate-900 text-slate-400 border border-slate-800';
+        }
+
+        function populateIntegrationDropdowns() {
+            const integ = currentDomainIntegration || {};
+            const googleCreds = vaultSecretsCache.filter(s => ['google_oauth', 'google_service_account'].includes(s.provider));
+            const adsCreds = vaultSecretsCache.filter(s => s.provider === 'google_ads');
+            const llmCreds = vaultSecretsCache.filter(s => s.provider === 'cliproxy');
+
+            const fill = (id, list, selected) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.innerHTML = `<option value="">Seçilmedi...</option>` + list.map(s =>
+                    `<option value="${s.id}" ${Number(selected) === Number(s.id) ? 'selected' : ''}>${escapeHtmlText(s.name)} (${escapeHtmlText(s.provider)})</option>`
+                ).join('');
+            };
+            fill('mapGscVaultId', googleCreds, integ.gsc_vault_id);
+            fill('mapGa4VaultId', googleCreds, integ.ga4_vault_id);
+            fill('mapGadsVaultId', adsCreds, integ.gads_vault_id);
+            fill('mapLlmVaultId', llmCreds, integ.llm_vault_id);
+
+            const mGsc = document.getElementById('mapGscSiteUrl');
+            const mGa4 = document.getElementById('mapGa4PropertyId');
+            const mGads = document.getElementById('mapGadsCustomerId');
+            const mGadsL = document.getElementById('mapGadsLoginCid');
+            const mLlm = document.getElementById('mapLlmModel');
+            if (mGsc) mGsc.value = integ.gsc_site_url || (currentDomain ? `sc-domain:${currentDomain}` : '');
+            if (mGa4) mGa4.value = integ.ga4_property_id || '';
+            if (mGads) mGads.value = integ.gads_customer_id || '';
+            if (mGadsL) mGadsL.value = integ.gads_login_customer_id || '';
+            if (mLlm) mLlm.value = integ.llm_model || '';
+        }
+
+        function renderVaultProviderFields() {
+            const prov = document.getElementById('vSecProvider')?.value || 'cliproxy';
+            const box = document.getElementById('vSecDynamicFields');
+            if (!box) return;
+
+            if (prov === 'cliproxy') {
+                box.innerHTML = `
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">CLIProxyAPI Base URL</label>
+                            <input type="text" id="vfBaseUrl" value="http://127.0.0.1:8317/v1" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">API Key (Opsiyonel)</label>
+                            <input type="password" id="vfApiKey" placeholder="sk-..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Varsayılan Model (Opsiyonel)</label>
+                            <input type="text" id="vfDefaultModel" placeholder="gemini-2.5-flash" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                    </div>`;
+            } else if (prov === 'google_oauth') {
+                box.innerHTML = `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">OAuth Client ID</label>
+                            <input type="text" id="vfClientId" required placeholder="xxxx.apps.googleusercontent.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">OAuth Client Secret</label>
+                            <input type="password" id="vfClientSecret" required placeholder="GOCSPX-..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Refresh Token (Boş bırakıp kaydettikten sonra "Google ile Bağlan"a tıklayabilirsiniz)</label>
+                        <input type="password" id="vfRefreshToken" placeholder="1//0g..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                    </div>`;
+            } else if (prov === 'google_service_account') {
+                box.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="text-[11px] text-slate-400">Service Account JSON İçeriği</label>
+                            <input type="file" accept=".json,application/json" onchange="loadServiceAccountFile(event)" class="text-[11px] text-slate-400">
+                        </div>
+                        <textarea id="vfServiceAccountJson" rows="4" required placeholder='{"type":"service_account","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}'
+                            class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-xs font-mono text-white"></textarea>
+                    </div>`;
+            } else if (prov === 'google_ads') {
+                const oauthOpts = vaultSecretsCache
+                    .filter(s => s.provider === 'google_oauth')
+                    .map(s => `<option value="${s.id}">${escapeHtmlText(s.name)}</option>`)
+                    .join('');
+                box.innerHTML = `
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Developer Token</label>
+                            <input type="password" id="vfDevToken" required placeholder="ABcdEF..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">MCC Login Customer ID (Ops.)</label>
+                            <input type="text" id="vfLoginCid" placeholder="123-456-7890" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Bağlı Google OAuth Profili</label>
+                            <select id="vfOauthVaultId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                                <option value="">Kendi OAuth bilgisini kullan</option>
+                                ${oauthOpts}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <input type="text" id="vfAdsClientId" placeholder="Client ID (Bağlı profil yoksa)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        <input type="password" id="vfAdsClientSecret" placeholder="Client Secret" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                        <input type="password" id="vfAdsRefreshToken" placeholder="Refresh Token" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white">
+                    </div>`;
+            }
+        }
+
+        function loadServiceAccountFile(ev) {
+            const file = ev.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const ta = document.getElementById('vfServiceAccountJson');
+                if (ta) ta.value = reader.result || '';
+            };
+            reader.readAsText(file);
+        }
+
+        async function handleCreateVaultSecret(event) {
+            event.preventDefault();
+            const name = document.getElementById('vSecName').value.trim();
+            const provider = document.getElementById('vSecProvider').value;
+            let payload = {};
+
+            if (provider === 'cliproxy') {
+                payload = {
+                    base_url: document.getElementById('vfBaseUrl').value.trim(),
+                    api_key: document.getElementById('vfApiKey').value.trim(),
+                    default_model: document.getElementById('vfDefaultModel').value.trim(),
+                };
+            } else if (provider === 'google_oauth') {
+                payload = {
+                    client_id: document.getElementById('vfClientId').value.trim(),
+                    client_secret: document.getElementById('vfClientSecret').value.trim(),
+                    refresh_token: document.getElementById('vfRefreshToken').value.trim(),
+                };
+            } else if (provider === 'google_service_account') {
+                payload = {
+                    service_account_json: document.getElementById('vfServiceAccountJson').value.trim(),
+                };
+            } else if (provider === 'google_ads') {
+                const ov = document.getElementById('vfOauthVaultId').value;
+                payload = {
+                    developer_token: document.getElementById('vfDevToken').value.trim(),
+                    login_customer_id: document.getElementById('vfLoginCid').value.trim(),
+                };
+                if (ov) {
+                    payload.oauth_vault_id = Number(ov);
+                } else {
+                    payload.client_id = document.getElementById('vfAdsClientId').value.trim();
+                    payload.client_secret = document.getElementById('vfAdsClientSecret').value.trim();
+                    payload.refresh_token = document.getElementById('vfAdsRefreshToken').value.trim();
+                }
+            }
+
+            try {
+                const res = await fetch('/api/vault/secrets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, provider, payload }),
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    alert('Kasa hatası: ' + (data.error || 'Kaydedilemedi'));
+                    return;
+                }
+                document.getElementById('vSecName').value = '';
+                showToast('Profil şifrelenip kasaya eklendi.', 'success');
+                await loadVaultSecrets();
+            } catch (err) {
+                alert('İstek hatası: ' + err);
+            }
+        }
+
+        function renderVaultSecretsList() {
+            const box = document.getElementById('vaultSecretsList');
+            if (!box) return;
+            if (!vaultSecretsCache.length) {
+                box.innerHTML = `<div class="text-xs text-slate-500 p-4 text-center border border-slate-800 rounded-xl">Kasada henüz kayıtlı kimlik profili yok.</div>`;
+                return;
+            }
+            box.innerHTML = vaultSecretsCache.map(s => {
+                const statusBadge = s.status === 'active'
+                    ? `<span class="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Aktif</span>`
+                    : (s.status === 'needs_auth'
+                        ? `<span class="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30">OAuth Bekliyor</span>`
+                        : `<span class="px-2 py-0.5 rounded text-[10px] bg-rose-500/20 text-rose-300 border border-rose-500/30">Hata</span>`);
+
+                const sum = s.summary || {};
+                const metaLine = s.provider === 'cliproxy'
+                    ? `${sum.base_url || ''} ${sum.default_model ? '· ' + sum.default_model : ''}`
+                    : (s.provider === 'google_service_account'
+                        ? `${sum.client_email || ''}`
+                        : (s.provider === 'google_ads'
+                            ? `DevToken: ${sum.developer_token_masked || '—'} ${sum.login_customer_id ? '· MCC: ' + sum.login_customer_id : ''}`
+                            : `Client: ${sum.client_id_masked || '—'} · Token: ${sum.has_refresh_token ? 'Var' : 'Eksik'}`));
+
+                const oauthBtn = s.provider === 'google_oauth'
+                    ? `<button type="button" onclick="startGoogleOAuth(${s.id})" class="px-2.5 py-1 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/30 text-[11px]">Google ile Bağlan</button>`
+                    : '';
+
+                return `
+                    <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-white truncate">${escapeHtmlText(s.name)}</span>
+                                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">${escapeHtmlText(s.provider)}</span>
+                                ${statusBadge}
+                            </div>
+                            <div class="text-[11px] text-slate-400 font-mono truncate mt-0.5">${escapeHtmlText(metaLine)}</div>
+                            ${s.last_error ? `<div class="text-[10px] text-rose-400 truncate mt-0.5">${escapeHtmlText(s.last_error)}</div>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${oauthBtn}
+                            <button type="button" onclick="testVaultSecret(${s.id})" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[11px]">Test</button>
+                            <button type="button" onclick="deleteVaultSecret(${s.id})" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-[11px]"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        async function startGoogleOAuth(secretId) {
+            try {
+                const res = await fetch(`/api/vault/google/auth-url/${secretId}`);
+                const data = await res.json();
+                if (!data.success) {
+                    alert('OAuth URL üretilemedi: ' + (data.error || ''));
+                    return;
+                }
+                window.open(data.auth_url, 'googleOAuthPopup', 'width=560,height=680');
+            } catch (err) {
+                alert('OAuth başlatma hatası: ' + err);
+            }
+        }
+
+        window.addEventListener('message', (ev) => {
+            if (ev?.data?.type === 'google_oauth_done' && ev.data.success) {
+                showToast('Google OAuth yetkilendirmesi tamamlandı!', 'success');
+                loadVaultSecrets();
+            }
+        });
+
+        async function testVaultSecret(secretId) {
+            try {
+                const res = await fetch(`/api/vault/secrets/${secretId}/test`, { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message || 'Bağlantı başarılı!', 'success');
+                } else {
+                    alert('Test başarısız: ' + (data.error || data.message || 'Hata'));
+                }
+                loadVaultSecrets();
+            } catch (err) {
+                alert('Test hatası: ' + err);
+            }
+        }
+
+        async function deleteVaultSecret(secretId) {
+            if (!confirm('Bu Vault kaydını silmek istediğinize emin misiniz?')) return;
+            await fetch(`/api/vault/secrets/${secretId}`, { method: 'DELETE' });
+            await loadVaultSecrets();
+            if (currentDomain) await loadDomainIntegration(currentDomain);
+        }
+
+        async function loadGscSitesIntoModal() {
+            const vid = document.getElementById('mapGscVaultId').value;
+            if (!vid) return alert('Önce Search Console için Google Vault hesabı seçin.');
+            const res = await fetch(`/api/vault/google/${vid}/gsc-sites`);
+            const data = await res.json();
+            if (!data.success) return alert(data.error || 'Siteler alınamadı');
+            const dl = document.getElementById('mapGscSitesDatalist');
+            dl.innerHTML = (data.sites || []).map(s => `<option value="${escapeHtmlText(s.site_url)}"></option>`).join('');
+            showToast(`${(data.sites || []).length} GSC mülkü listelendi.`, 'success');
+        }
+
+        async function loadGa4PropsIntoModal() {
+            const vid = document.getElementById('mapGa4VaultId').value;
+            if (!vid) return alert('Önce GA4 için Google Vault hesabı seçin.');
+            const res = await fetch(`/api/vault/google/${vid}/ga4-properties`);
+            const data = await res.json();
+            if (!data.success) return alert(data.error || 'Mülkler alınamadı');
+            const dl = document.getElementById('mapGa4PropsDatalist');
+            dl.innerHTML = (data.properties || []).map(p => `<option value="${escapeHtmlText(p.property_id)}">${escapeHtmlText(p.display_name)}</option>`).join('');
+            showToast(`${(data.properties || []).length} GA4 mülkü listelendi.`, 'success');
+        }
+
+        async function loadAdsCustomersIntoModal() {
+            const vid = document.getElementById('mapGadsVaultId').value;
+            if (!vid) return alert('Önce Google Ads Vault profili seçin.');
+            const res = await fetch(`/api/vault/google/${vid}/ads-customers`);
+            const data = await res.json();
+            if (!data.success) return alert(data.error || 'Hesaplar alınamadı');
+            const dl = document.getElementById('mapGadsCustDatalist');
+            dl.innerHTML = (data.customers || []).map(c => `<option value="${escapeHtmlText(c)}"></option>`).join('');
+            showToast(`${(data.customers || []).length} Google Ads müşteri ID listelendi.`, 'success');
+        }
+
+        async function loadLlmModelsIntoModal() {
+            const vid = document.getElementById('mapLlmVaultId').value;
+            if (!vid) return alert('Önce CLIProxyAPI Vault profili seçin.');
+            const res = await fetch(`/api/vault/cliproxy/${vid}/models`);
+            const data = await res.json();
+            if (!data.success) return alert(data.error || 'Modeller alınamadı');
+            const dl = document.getElementById('mapLlmModelsDatalist');
+            const dl2 = document.getElementById('discLlmModelsDatalist');
+            const opts = (data.models || []).map(m => `<option value="${escapeHtmlText(m)}"></option>`).join('');
+            if (dl) dl.innerHTML = opts;
+            if (dl2) dl2.innerHTML = opts;
+            showToast(`${(data.models || []).length} CLIProxyAPI modeli yüklendi.`, 'success');
+        }
+
+        async function refreshCliproxyModelsForDomain() {
+            const vid = currentDomainIntegration?.llm_vault_id;
+            if (!vid) {
+                openVaultModal('domain');
+                return;
+            }
+            const res = await fetch(`/api/vault/cliproxy/${vid}/models`);
+            const data = await res.json();
+            if (!data.success) return alert(data.error || 'Modeller yüklenemedi');
+            const dl2 = document.getElementById('discLlmModelsDatalist');
+            if (dl2) dl2.innerHTML = (data.models || []).map(m => `<option value="${escapeHtmlText(m)}"></option>`).join('');
+            showToast(`${(data.models || []).length} model yenilendi.`, 'success');
+        }
+
+        async function saveDomainIntegrationFromModal() {
+            if (!currentDomain) return alert('Önce bir alan adı seçin.');
+            const body = {
+                gsc_vault_id: document.getElementById('mapGscVaultId').value || null,
+                gsc_site_url: document.getElementById('mapGscSiteUrl').value.trim(),
+                ga4_vault_id: document.getElementById('mapGa4VaultId').value || null,
+                ga4_property_id: document.getElementById('mapGa4PropertyId').value.trim(),
+                gads_vault_id: document.getElementById('mapGadsVaultId').value || null,
+                gads_customer_id: document.getElementById('mapGadsCustomerId').value.trim(),
+                gads_login_customer_id: document.getElementById('mapGadsLoginCid').value.trim(),
+                llm_vault_id: document.getElementById('mapLlmVaultId').value || null,
+                llm_model: document.getElementById('mapLlmModel').value.trim(),
+            };
+            const res = await fetch(`/api/integrations/${encodeURIComponent(currentDomain)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast('Alan adı bağlantıları kaydedildi.', 'success');
+                await loadDomainIntegration(currentDomain);
+                closeVaultModal();
+            } else {
+                alert(data.error || 'Kaydedilemedi');
+            }
+        }
+
+        async function loadDiscoveriesList(domain) {
+            if (!domain) return;
+            try {
+                const res = await fetch(`/api/keywords/${encodeURIComponent(domain)}/discoveries`);
+                const data = await res.json();
+                currentDiscoveriesList = data.discoveries || [];
+                selectedDiscoveryKeys.clear();
+                renderDiscoveriesTable();
+            } catch (err) {
+                console.error('Discoveries yükleme hatası:', err);
+            }
+        }
+
+        async function runGscDiscovery() {
+            if (!currentDomain) return alert('Önce bir alan adı seçin.');
+            const btn = document.getElementById('btnRunGsc');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Çekiliyor...';
+            try {
+                const res = await fetch(`/api/keywords/${encodeURIComponent(currentDomain)}/discover/gsc`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        site_url: document.getElementById('discGscSiteUrl').value.trim(),
+                        days: Number(document.getElementById('discGscDays').value || 28),
+                        filter_mode: document.getElementById('discGscFilter').value,
+                        min_impressions: Number(document.getElementById('discGscMinImp').value || 1),
+                    }),
+                });
+                const data = await res.json();
+                if (!data.success) return alert('GSC Hatası: ' + data.error);
+                showToast(`Search Console'dan ${data.fetched_count} anahtar kelime çekildi.`, 'success');
+                await loadDiscoveriesList(currentDomain);
+                setDiscoverySourceFilter('gsc');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Search Console\'dan Çek';
+            }
+        }
+
+        async function runGoogleAdsDiscovery() {
+            if (!currentDomain) return alert('Önce bir alan adı seçin.');
+            const btn = document.getElementById('btnRunGads');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Çekiliyor...';
+            try {
+                const res = await fetch(`/api/keywords/${encodeURIComponent(currentDomain)}/discover/google-ads`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        mode: document.getElementById('discAdsMode').value,
+                        customer_id: document.getElementById('discAdsCustomerId').value.trim(),
+                        location: document.getElementById('discAdsLocation').value,
+                        limit: Number(document.getElementById('discAdsLimit').value || 150),
+                        seed_keywords: document.getElementById('discAdsSeeds').value.trim(),
+                    }),
+                });
+                const data = await res.json();
+                if (!data.success) return alert('Google Ads Hatası: ' + data.error);
+                showToast(`Google Ads'den ${data.fetched_count} kelime çekildi.`, 'success');
+                await loadDiscoveriesList(currentDomain);
+                setDiscoverySourceFilter('google_ads');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-bolt"></i> Google Ads\'den Çek';
+            }
+        }
+
+        async function runGa4Discovery() {
+            if (!currentDomain) return alert('Önce bir alan adı seçin.');
+            const btn = document.getElementById('btnRunGa4');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Çekiliyor...';
+            try {
+                const res = await fetch(`/api/keywords/${encodeURIComponent(currentDomain)}/discover/ga4`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        property_id: document.getElementById('discGa4PropertyId').value.trim(),
+                        days: Number(document.getElementById('discGa4Days').value || 28),
+                    }),
+                });
+                const data = await res.json();
+                if (!data.success) return alert('GA4 Hatası: ' + data.error);
+                ga4TopLandingPagesCache = (data.top_landing_pages || []).map(p => p.path).slice(0, 15);
+                const pagesBox = document.getElementById('ga4LandingPagesBox');
+                const pagesList = document.getElementById('ga4LandingPagesList');
+                if (pagesBox && pagesList && (data.top_landing_pages || []).length > 0) {
+                    pagesBox.classList.remove('hidden');
+                    pagesList.innerHTML = data.top_landing_pages.slice(0, 12).map(p =>
+                        `<span class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300">${escapeHtmlText(p.path)} <span class="text-emerald-400">(${p.sessions})</span></span>`
+                    ).join('');
+                }
+                showToast(`GA4'ten ${data.fetched_count} terim ve ${(data.top_landing_pages || []).length} organik sayfa alındı.`, 'success');
+                await loadDiscoveriesList(currentDomain);
+                setDiscoverySourceFilter('ga4');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-chart-simple"></i> GA4 Verilerini Çek';
+            }
+        }
+
+        function sendGa4PagesToLlm() {
+            document.getElementById('discLlmUseGa4Pages').checked = true;
+            switchDiscoveryTab('llm');
+        }
+
+        async function runLlmDiscovery() {
+            if (!currentDomain) return alert('Önce bir alan adı seçin.');
+            const btn = document.getElementById('btnRunLlm');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Taranıyor & Analiz...';
+            try {
+                const useGa4 = document.getElementById('discLlmUseGa4Pages').checked;
+                const res = await fetch(`/api/keywords/${encodeURIComponent(currentDomain)}/discover/llm`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: document.getElementById('discLlmModel').value.trim(),
+                        max_pages: Number(document.getElementById('discLlmMaxPages').value || 15),
+                        target_count: Number(document.getElementById('discLlmTargetCount').value || 30),
+                        sitemap_url: document.getElementById('discLlmSitemapUrl').value.trim(),
+                        extra_instructions: document.getElementById('discLlmExtraInstructions').value.trim(),
+                        priority_paths: useGa4 ? ga4TopLandingPagesCache : [],
+                    }),
+                });
+                const data = await res.json();
+                if (!data.success) return alert('LLM Tarama Hatası: ' + data.error);
+                showToast(`${data.pages_scanned} sayfa tarandı (${data.model}), ${data.fetched_count} kelime önerisi üretildi.`, 'success');
+                await loadDiscoveriesList(currentDomain);
+                setDiscoverySourceFilter('llm');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-sparkles"></i> Siteyi Tara & Üret';
+            }
+        }
+
+        function setDiscoverySourceFilter(src) {
+            discoverySourceFilter = src;
+            ['all', 'gsc', 'google_ads', 'ga4', 'llm'].forEach(s => {
+                const el = document.getElementById('disc-src-' + s);
+                if (!el) return;
+                el.className = s === src
+                    ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                    : 'px-2.5 py-1 rounded-lg text-[11px] bg-slate-900 text-slate-400 border border-slate-800';
+            });
+            renderDiscoveriesTable();
+        }
+
+        function getFilteredDiscoveries() {
+            const onlyNew = document.getElementById('discOnlyNewCheck')?.checked;
+            const search = (document.getElementById('discSearchInput')?.value || '').trim().toLowerCase();
+            return currentDiscoveriesList.filter(item => {
+                if (discoverySourceFilter !== 'all' && item.source !== discoverySourceFilter) return false;
+                if (onlyNew && item.pool_state !== 'new') return false;
+                if (search && !item.keyword.toLowerCase().includes(search)) return false;
+                return true;
+            });
+        }
+
+        function formatDiscoveryMetrics(item) {
+            const m = item.metrics || {};
+            const parts = [];
+            if (m.impressions != null) parts.push(`Göst: ${m.impressions}`);
+            if (m.clicks != null) parts.push(`Tık: ${m.clicks}`);
+            if (m.position != null) parts.push(`Sıra: #${m.position}`);
+            if (m.ctr != null) parts.push(`CTR: %${m.ctr}`);
+            if (m.search_volume != null) parts.push(`Hacim: ${m.search_volume}/ay`);
+            if (m.competition) parts.push(`Rek: ${m.competition}`);
+            if (m.sessions != null) parts.push(`Oturum: ${m.sessions}`);
+            if (m.conversions != null) parts.push(`Dönüşüm: ${m.conversions}`);
+            if (m.intent) parts.push(`Niyet: ${m.intent}`);
+            if (m.score != null) parts.push(`Skor: ${m.score}`);
+            return parts.join(' · ') || '—';
+        }
+
+        function renderDiscoveriesTable() {
+            const tbody = document.getElementById('discoveriesTableBody');
+            if (!tbody) return;
+            const items = getFilteredDiscoveries();
+            updateSelectedDiscoveryCounter();
+
+            if (!items.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500">Filtreye uygun aday anahtar kelime bulunamadı.</td></tr>`;
+                return;
+            }
+
+            const srcBadges = {
+                gsc: `<span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-semibold">GSC</span>`,
+                google_ads: `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">Ads</span>`,
+                ga4: `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">GA4</span>`,
+                llm: `<span class="px-2 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30 text-[10px] font-semibold">LLM</span>`,
+            };
+
+            tbody.innerHTML = items.map(item => {
+                const checked = selectedDiscoveryKeys.has(item.keyword) ? 'checked' : '';
+                const stateBadge = item.pool_state === 'active'
+                    ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">Havuzda</span>`
+                    : (item.pool_state === 'excluded'
+                        ? `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Hariç</span>`
+                        : `<span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px]">Yeni</span>`);
+                const m = item.metrics || {};
+                const urlOrNote = [m.page_url || '', m.notes || ''].filter(Boolean).join(' — ');
+                return `
+                    <tr class="hover:bg-slate-900/50 transition">
+                        <td class="py-2 px-3">
+                            <input type="checkbox" ${checked} data-kw="${escapeHtmlText(item.keyword)}" onchange="toggleDiscoveryRow(this)" class="disc-row-check rounded bg-slate-900 border-slate-700">
+                        </td>
+                        <td class="py-2 px-3 font-semibold text-white">${escapeHtmlText(item.keyword)}</td>
+                        <td class="py-2 px-3">${srcBadges[item.source] || escapeHtmlText(item.source)}</td>
+                        <td class="py-2 px-3 text-[11px] text-slate-300">${escapeHtmlText(formatDiscoveryMetrics(item))}</td>
+                        <td class="py-2 px-3 text-[11px] text-slate-400 max-w-xs truncate" title="${escapeHtmlText(urlOrNote)}">${escapeHtmlText(urlOrNote || '—')}</td>
+                        <td class="py-2 px-3 text-center">${stateBadge}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        function toggleDiscoveryRow(cb) {
+            const kw = cb.getAttribute('data-kw');
+            if (!kw) return;
+            if (cb.checked) selectedDiscoveryKeys.add(kw);
+            else selectedDiscoveryKeys.delete(kw);
+            updateSelectedDiscoveryCounter();
+        }
+
+        function toggleAllVisibleDiscoveries(checked) {
+            getFilteredDiscoveries().forEach(item => {
+                if (checked) selectedDiscoveryKeys.add(item.keyword);
+                else selectedDiscoveryKeys.delete(item.keyword);
+            });
+            renderDiscoveriesTable();
+        }
+
+        function selectAllNewDiscoveries() {
+            currentDiscoveriesList.filter(i => i.pool_state === 'new').forEach(i => selectedDiscoveryKeys.add(i.keyword));
+            renderDiscoveriesTable();
+        }
+
+        function clearDiscoverySelection() {
+            selectedDiscoveryKeys.clear();
+            const masterCb = document.getElementById('discCheckAllVisible');
+            if (masterCb) masterCb.checked = false;
+            renderDiscoveriesTable();
+        }
+
+        function updateSelectedDiscoveryCounter() {
+            const lbl = document.getElementById('discSelectedCountLabel');
+            if (lbl) lbl.innerText = `${selectedDiscoveryKeys.size} seçili`;
+        }
+
+        async function applySelectedDiscoveries(action) {
+            if (!currentDomain) return alert('Önce bir alan adı seçin.');
+            const keywords = Array.from(selectedDiscoveryKeys);
+            if (!keywords.length) return alert('Lütfen en az bir aday anahtar kelime seçin.');
+
+            const res = await fetch(`/api/keywords/${encodeURIComponent(currentDomain)}/discover/apply`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, keywords }),
+            });
+            const data = await res.json();
+            if (!data.success) return alert(data.error || 'İşlem başarısız');
+
+            currentKeywordsList = data.keywords || currentKeywordsList;
+            currentExcludedKeywordsList = data.excluded || currentExcludedKeywordsList;
+            renderKeywordsChips();
+            renderExcludedKeywordsChips();
+            syncActiveKeywordsToScanTextarea();
+
+            showToast(action === 'add'
+                ? `${data.applied_count} yeni kelime aktif havuza eklendi.`
+                : `${data.applied_count} kelime hariç tutulanlara aktarıldı.`, 'success');
+
+            await loadDiscoveriesList(currentDomain);
+        }
+
+        async function clearDiscoveriesCache() {
+            if (!currentDomain) return;
+            if (!confirm('Bu alan adı için keşfedilmiş aday kelime önbelleğini temizlemek istiyor musunuz?')) return;
+            await fetch(`/api/keywords/${encodeURIComponent(currentDomain)}/discoveries?source=${encodeURIComponent(discoverySourceFilter)}`, {
+                method: 'DELETE',
+            });
+            await loadDiscoveriesList(currentDomain);
         }
 
         window.onload = () => {

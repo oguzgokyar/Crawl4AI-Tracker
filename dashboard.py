@@ -73,6 +73,7 @@ from seo_rank_tracker.host_bridges import (
     novnc_service_handler,
     internal_tts_handler,
 )
+from seo_rank_tracker.vault_discovery_routes import STORAGE_KEY, setup_vault_and_discovery
 
 storage = StorageManager()
 
@@ -723,6 +724,7 @@ async def cleanup_background_tasks(app):
 
 def create_app():
     app = web.Application(client_max_size=1024**3)
+    app[STORAGE_KEY] = storage
 
     # 1. Core SEO Routes
     app.router.add_get("/", index_handler)
@@ -757,6 +759,9 @@ def create_app():
 
     # 4. Host IPC Bridges (Google Vids, Canva, TikTok, TTS, Studio, noVNC)
     setup_host_bridges(app)
+
+    # 5. Vault & Multi-Source Keyword Discovery
+    setup_vault_and_discovery(app)
 
     app.on_startup.append(start_background_tasks)
     app.on_cleanup.append(cleanup_background_tasks)
