@@ -329,7 +329,11 @@ async def scan_handler(request):
     location = data.get("location", "tr")
     language = data.get("language", "tr")
     search_type = data.get("search_type", "web")
-    limit = int(data.get("limit", DEFAULT_MAX_RESULTS))
+    try:
+        limit = int(data.get("limit") or DEFAULT_MAX_RESULTS)
+    except (TypeError, ValueError):
+        limit = DEFAULT_MAX_RESULTS
+    limit = max(1, min(limit, 100))
     keywords = data.get("keywords", [])
 
     if not domain or not keywords:
@@ -369,6 +373,7 @@ async def execute_scan_background(domain, engines, devices, location, language, 
 
         phases = (resume_context or {}).get('phases') or [dict(engine=eng,device=dev,keywords=list(keywords)) for eng in engines for dev in devices]
         combos = [(phase['engine'],phase['device']) for phase in phases]
+        total_combos = len(combos)
         total_steps = sum(len(phase['keywords']) for phase in phases)
 
         current_scan_status = {

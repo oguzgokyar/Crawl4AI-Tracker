@@ -303,6 +303,19 @@ async def google_vids_browser_accounts_handler(request):
                 pass
 
         try:
+            # ListAccounts, 9222'de ŞU AN çalışan profilin oturumlarını döndürür;
+            # bulunan hesaplar o profile aittir (eskiden sabit "Profile 1" yazılıyordu).
+            running_profile = "Default"
+            try:
+                _ps = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=3).stdout
+                for _ln in _ps.splitlines():
+                    if "remote-debugging-port=9222" in _ln:
+                        _m = _re.search(r"--profile-directory=(.+?)(?:\s--|$)", _ln)
+                        if _m:
+                            running_profile = _m.group(1).strip()
+                        break
+            except Exception:
+                pass
             with _urllib.urlopen("http://127.0.0.1:9222/json/list", timeout=3) as r:
                 tabs = json.load(r)
             target_tab = next((t for t in tabs if "google.com" in t.get("url", "") and t.get("webSocketDebuggerUrl")), None)
@@ -321,13 +334,15 @@ async def google_vids_browser_accounts_handler(request):
                         for idx, email in enumerate(emails):
                             existing = next((a for a in accounts if a["email"].lower() == email.lower()), None)
                             if existing:
-                                existing["authuserIndex"] = idx
+                                # İndeks yalnızca hesap çalışan profile aitse geçerlidir
+                                if existing.get("profileDirectory") == running_profile:
+                                    existing["authuserIndex"] = idx
                             else:
                                 accounts.append({
                                     "email": email,
                                     "displayName": email.split("@")[0],
                                     "authuserIndex": idx,
-                                    "profileDirectory": "Profile 1"
+                                    "profileDirectory": running_profile
                                 })
         except Exception:
             pass
@@ -1517,7 +1532,13 @@ async def flow_agent_bridge_handler(request: web.Request) -> web.Response:
         except Exception as e:
             if attempt == 0:
                 try:
-                    subprocess.run(["/bin/bash", "/opt/data/scripts/ensure_flow_runner.sh"], check=False)
+                    # Event loop'u bloklamamak için thread + timeout (eski hali 8080'i kilitliyordu)
+                    await asyncio.to_thread(
+                        subprocess.run,
+                        ["/bin/bash", "/opt/data/scripts/ensure_flow_runner.sh"],
+                        check=False,
+                        timeout=15,
+                    )
                     await asyncio.sleep(1.5)
                     continue
                 except Exception:

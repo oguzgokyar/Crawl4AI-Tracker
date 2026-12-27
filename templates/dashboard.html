@@ -2719,7 +2719,14 @@
             // Projenin son tarama derinliğini seç
             const limitSel = document.getElementById('scanLimitSelect');
             if (limitSel && currentMaxRank) {
-                limitSel.value = String(currentMaxRank);
+                const want = String(currentMaxRank);
+                if (!Array.from(limitSel.options).some(o => o.value === want)) {
+                    const opt = document.createElement('option');
+                    opt.value = want;
+                    opt.textContent = `İlk ${want} (Son tarama)`;
+                    limitSel.appendChild(opt);
+                }
+                limitSel.value = want;
             }
 
             // Kelimeler boşsa sunucudan yükle ve textarea'ya aktar
@@ -2747,7 +2754,8 @@
             const domain = document.getElementById('domainInput').value.trim();
             const search_type = document.getElementById('scanSearchTypeSelect').value;
             const device = document.getElementById('scanDeviceSelect').value;
-            const limit = parseInt(document.getElementById('scanLimitSelect') ? document.getElementById('scanLimitSelect').value : '30', 10);
+            const limitRaw = parseInt(document.getElementById('scanLimitSelect') ? document.getElementById('scanLimitSelect').value : '30', 10);
+            const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 30;
             const location = document.getElementById('scanLocationSelect').value;
             const language = document.getElementById('scanLangSelect').value;
 
@@ -2802,7 +2810,13 @@
                         keywords
                     })
                 });
-                const resData = await res.json();
+                const rawText = await res.text();
+                let resData;
+                try {
+                    resData = JSON.parse(rawText);
+                } catch (_) {
+                    resData = { success: false, error: `Sunucu HTTP ${res.status}: ${rawText.slice(0, 160)}` };
+                }
                 if (!resData.success) {
                     alert('Hata: ' + resData.error);
                     btn.disabled = false;
