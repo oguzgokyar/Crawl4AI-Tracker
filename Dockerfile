@@ -1,6 +1,6 @@
 # Stage 1: Build minimalist React + TypeScript Admin Dashboard
 FROM node:24-slim AS web-builder
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@12 --activate
 WORKDIR /build/web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
@@ -14,7 +14,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     SEO_BROWSER_MODE=embedded \
-    SEO_DATA_DIR=/data
+    SEO_DATA_DIR=/data \
+    SEO_WEB_DIST_DIR=/app/web/dist \
+    PORT=8080
 
 WORKDIR /app
 COPY pyproject.toml README.md alembic.ini ./
@@ -29,7 +31,7 @@ RUN pip install --no-cache-dir . \
 
 VOLUME ["/data"]
 EXPOSE 8080
-HEALTHCHECK --interval=60s --timeout=20s --start-period=30s --retries=3 \
-  CMD crawl4ai-tracker doctor --quick || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=25s --retries=3 \
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8080\")}/api/v1/system/health', timeout=5)" || exit 1
 
-CMD ["crawl4ai-tracker", "serve", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["sh", "-c", "exec crawl4ai-tracker serve --host 0.0.0.0 --port ${PORT:-8080}"]

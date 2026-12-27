@@ -13,6 +13,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
+def _resolve_default_web_dist() -> Path:
+    env_dir = os.environ.get("SEO_WEB_DIST_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir)
+    cwd_dist = Path.cwd() / "web" / "dist"
+    if cwd_dist.is_dir():
+        return cwd_dist
+    return PROJECT_ROOT / "web" / "dist"
+
+
 class Settings(BaseSettings):
     """Environment-backed runtime configuration."""
 
@@ -50,7 +60,10 @@ class Settings(BaseSettings):
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_allowed_users: str = Field(default="", alias="TELEGRAM_ALLOWED_USERS")
 
-    web_dist_dir: Path = Field(default_factory=lambda: PROJECT_ROOT / "web" / "dist")
+    web_dist_dir: Path = Field(
+        default_factory=_resolve_default_web_dist,
+        alias="SEO_WEB_DIST_DIR",
+    )
 
     def resolved_db_path(self) -> Path:
         if self.db_path is not None:

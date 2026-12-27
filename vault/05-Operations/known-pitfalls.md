@@ -34,6 +34,7 @@ last_verified: 2026-12-27
 - **RSA İmzalama Tipi:** `load_pem_private_key()` dönüşünü `isinstance(key, RSAPrivateKey)` ile daralt (Pyright uyumu).
 - **Google Ads API v23 & Erişim Düzeyi:** Eski `v18–v21` uç noktaları HTML 404 dönerek `resp.json()` hatası verir (`v23` + `_safe_json` kullan). Ayrıca Google Ads API erişim seviyesi artık Google Cloud Console'dan yönetilir; `KeywordPlanIdeaService` (`generateKeywordIdeas` / `generateKeywordHistoricalMetrics`) için Explorer yetmez, **Brand Verification + Basic Access** gerekir.
 - **Windows Persistent Chromium Profil Kilidi:** Yerel CAPTCHA doğrulama penceresi (`launch_local_captcha_browser`) açıkken `SEO.profile` kilitlenir; `is_captcha_browser_open()` kontrol edilmeden `GoogleSessionChecker` başlatılırsa profil kilidi hatası verir. Ayrıca `engine_runner`, `google_session` ve `launch_local_captcha_browser` mutlaka `build_google_browser_spec()` ile aynı UA/viewport/locale ayarını kullanmalıdır.
+- **Docker `site-packages` vs `web/dist`:** `pip install .` paketi `site-packages` içine kurduğu için `PROJECT_ROOT` Docker'da `/usr/local/lib/...` olur; `web_dist_dir` mutlaka `SEO_WEB_DIST_DIR` veya `Path.cwd() / "web" / "dist"` üzerinden çözülmeli ve `uvicorn` reverse proxy (Coolify/Traefik) arkasında `proxy_headers=True, forwarded_allow_ips="*"` ile çalışmalıdır.
 
 ## Frontend & UI
 - **Türkçe Locale + Tailwind `uppercase`:** `cmdk` gibi kapsayıcılarda `uppercase` sınıfını tüm `Command.Group` üzerine verme (URL yolları `/OVERVİEW` gibi bozulur); yalnızca başlığa (`[&_[cmdk-group-heading]]:uppercase`) uygula.
