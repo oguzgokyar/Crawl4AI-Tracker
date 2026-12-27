@@ -15,6 +15,7 @@ source_files:
   - web/src/features/rankings/RankingsPage.tsx
   - web/src/features/rankings/KeywordDetailSheet.tsx
   - web/src/features/matrix/MatrixPage.tsx
+  - web/src/shared/components/LiveScanBanner.tsx
 depends_on:
   - "[[data-model]]"
   - "[[projects]]"

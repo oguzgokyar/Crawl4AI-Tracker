@@ -11,7 +11,10 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from ...core.config import PROJECT_ROOT, get_settings
+from ...core.config import DEVICE_PROFILES, LANGUAGES, PROJECT_ROOT, get_settings
+
+_captcha_proc_lock = threading.Lock()
+_captcha_proc: subprocess.Popen[Any] | None = None
 
 _settings = get_settings()
 DATA_DIR = str(_settings.data_dir)
@@ -149,26 +152,70 @@ def ensure_cdp_chrome(target_url: str | None = None, interactive: bool = True) -
     return bool(ok)
 
 
-def launch_local_captcha_browser(url: str = "https://www.google.com/search?q=seo") -> bool:
+def build_google_browser_spec(device: str = "desktop", language: str = "tr") -> dict[str, Any]:
+    """Return consistent browser fingerprint/profile args shared by scanner, checker, and solver."""
+    dev_cfg = DEVICE_PROFILES.get(device.lower(), DEVICE_PROFILES["desktop"])
+    lang_cfg = LANGUAGES.get(language.lower(), LANGUAGES["tr"])
+    locale = lang_cfg["accept_language"].split(",")[0].strip() or "tr-TR"
+    return {
+        "user_agent": dev_cfg["user_agent"],
+        "viewport": dict(dev_cfg["viewport"]),
+        "locale": locale,
+        "accept_language": lang_cfg["accept_language"],
+        "is_mobile": bool(dev_cfg["is_mobile"]),
+        "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+    }
+
+
+def is_captcha_browser_open() -> bool:
+    """Return True if the local visible CAPTCHA verification browser is still running."""
+    global _captcha_proc
+    with _captcha_proc_lock:
+        if _captcha_proc is None:
+            return False
+        if _captcha_proc.poll() is None:
+            return True
+        _captcha_proc = None
+        return False
+
+
+def launch_local_captcha_browser(
+    url: str = "https://www.google.com/search?q=seo&hl=tr&gl=tr",
+    language: str = "tr",
+) -> dict[str, bool]:
     """Open a visible Playwright Chromium window on desktop OS to manually solve Google CAPTCHA."""
-    os.makedirs(SEO.profile, exist_ok=True)
-    code = (
-        "import asyncio\n"
-        "from playwright.async_api import async_playwright\n"
-        "async def _run():\n"
-        "    async with async_playwright() as p:\n"
-        f"        ctx = await p.chromium.launch_persistent_context({SEO.profile!r}, headless=False)\n"
-        "        page = ctx.pages[0] if ctx.pages else await ctx.new_page()\n"
-        f"        await page.goto({url!r})\n"
-        "        try:\n"
-        "            await page.wait_for_event('close', timeout=300000)\n"
-        "        except Exception:\n"
-        "            pass\n"
-        "        await ctx.close()\n"
-        "asyncio.run(_run())\n"
-    )
-    subprocess.Popen([sys.executable, "-c", code])
-    return True
+    global _captcha_proc
+    with _captcha_proc_lock:
+        if _captcha_proc is not None and _captcha_proc.poll() is None:
+            return {"launched": False, "already_open": True}
+
+        os.makedirs(SEO.profile, exist_ok=True)
+        spec = build_google_browser_spec("desktop", language)
+        code = (
+            "import asyncio\n"
+            "from playwright.async_api import async_playwright\n"
+            "async def _run():\n"
+            "    async with async_playwright() as p:\n"
+            "        ctx = await p.chromium.launch_persistent_context(\n"
+            f"            {SEO.profile!r},\n"
+            "            headless=False,\n"
+            f"            user_agent={spec['user_agent']!r},\n"
+            f"            viewport={spec['viewport']!r},\n"
+            f"            locale={spec['locale']!r},\n"
+            f"            extra_http_headers={{'Accept-Language': {spec['accept_language']!r}}},\n"
+            f"            args={spec['args']!r},\n"
+            "        )\n"
+            "        page = ctx.pages[0] if ctx.pages else await ctx.new_page()\n"
+            f"        await page.goto({url!r})\n"
+            "        try:\n"
+            "            await page.wait_for_event('close', timeout=300000)\n"
+            "        except Exception:\n"
+            "            pass\n"
+            "        await ctx.close()\n"
+            "asyncio.run(_run())\n"
+        )
+        _captcha_proc = subprocess.Popen([sys.executable, "-c", code])
+        return {"launched": True, "already_open": False}
 
 
 __all__ = [
@@ -176,8 +223,10 @@ __all__ = [
     "MODE",
     "PROJECT_ROOT",
     "SEO",
+    "build_google_browser_spec",
     "ensure_cdp_chrome",
     "get_heavy_job",
+    "is_captcha_browser_open",
     "is_server_mode",
     "launch_local_captcha_browser",
     "required_chromium_dir",

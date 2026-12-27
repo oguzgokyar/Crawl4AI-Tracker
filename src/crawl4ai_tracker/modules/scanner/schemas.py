@@ -27,6 +27,12 @@ class ScanLogEntry(BaseModel):
     url: str | None = None
 
 
+class ActiveScanTarget(BaseModel):
+    keyword: str
+    engine: str
+    device: str
+
+
 class ScanStatusResponse(BaseModel):
     state: str = "idle"  # idle | queued | running | paused_captcha | stopping
     is_scanning: bool = False
@@ -41,6 +47,7 @@ class ScanStatusResponse(BaseModel):
     current_keyword: str | None = None
     current_engine: str | None = None
     current_device: str | None = None
+    active_targets: list[ActiveScanTarget] = Field(default_factory=list)
     phase_title: str = ""
     started_at: str | None = None
     paused_for_captcha: bool = False

@@ -14,13 +14,27 @@ from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
 from ...adapters.browser.google_api_pool import search_google_cse_page
 from ...adapters.browser.google_session import GoogleSessionChecker
 from ...adapters.browser.notifier import send_captcha_alert
-from ...adapters.browser.runtime import SEO, ensure_cdp_chrome, is_server_mode
+from ...adapters.browser.runtime import (
+    SEO,
+    build_google_browser_spec,
+    ensure_cdp_chrome,
+    is_captcha_browser_open,
+    is_server_mode,
+)
 from ...adapters.engines.base import BaseEngine, KeywordRankResult, SearchResultItem
 from ...core.config import DEFAULT_DELAY_SECONDS, DEFAULT_MAX_RESULTS, DEVICE_PROFILES, LANGUAGES
 from ...core.database import DatabaseManager
 from ..vault import service as vault_service
 
 ProgressCallback = Callable[[int, int, str, KeywordRankResult], Awaitable[None]]
+StartCallback = Callable[[int, int, str], Awaitable[None]]
+
+ENGINE_CONCURRENCY: dict[str, int] = {
+    "google": 1,
+    "bing": 3,
+    "duckduckgo": 3,
+    "yandex": 2,
+}
 
 
 class EngineScanRunner:
@@ -54,41 +68,72 @@ class EngineScanRunner:
         self.lang_config = LANGUAGES.get(self.language, LANGUAGES["tr"])
         self.captcha_blocked = False
         self.blocked_keyword: str | None = None
+        self.on_start: StartCallback | None = None
 
     def _create_browser_config(self) -> BrowserConfig:
-        viewport = self.device_config["viewport"]
+        is_web = self.search_type == "web"
+        spec = build_google_browser_spec(self.device, self.language)
+        viewport = spec["viewport"]
         headers: dict[str, str] = {
-            "Accept-Language": self.lang_config["accept_language"],
-            "Sec-Ch-Ua-Mobile": "?1" if self.device_config["is_mobile"] else "?0",
+            "Accept-Language": spec["accept_language"],
+            "Sec-Ch-Ua-Mobile": "?1" if spec["is_mobile"] else "?0",
         }
         if self.engine.name == "bing":
-            mkt = f"_EDGE_S=mkt={self.location}-tr;" if self.location == "tr" else f"_EDGE_S=mkt={self.location}-{self.location};"
+            mkt = (
+                f"_EDGE_S=mkt={self.location}-tr;"
+                if self.location == "tr"
+                else f"_EDGE_S=mkt={self.location}-{self.location};"
+            )
             headers["Cookie"] = f"SRCHHPGUSR=ADLT=OFF&NRSLT=30; {mkt}"
 
         if self.engine.name == "google" and is_server_mode():
             if ensure_cdp_chrome():
-                return BrowserConfig(cdp_url=SEO.url or "http://127.0.0.1:9223", headers=headers, text_mode=False)
+                return BrowserConfig(
+                    cdp_url=SEO.url or "http://127.0.0.1:9223",
+                    headers=headers,
+                    text_mode=is_web,
+                    light_mode=True,
+                    verbose=False,
+                )
             raise RuntimeError("SEO CDP tarayıcısı kullanılamıyor.")
 
         if self.engine.name == "google":
+            if is_captcha_browser_open():
+                raise RuntimeError(
+                    "Doğrulama tarayıcısı hâlâ açık. Pencereyi kapatıp tekrar deneyin."
+                )
             os.makedirs(SEO.profile, exist_ok=True)
         use_persistent = self.engine.name == "google" and os.path.exists(SEO.profile)
         cfg_kwargs: dict[str, Any] = {
             "headless": True,
             "use_persistent_context": use_persistent,
-            "user_agent": self.device_config["user_agent"],
+            "user_agent": spec["user_agent"],
             "viewport_width": viewport["width"],
             "viewport_height": viewport["height"],
             "headers": headers,
-            "extra_args": ["--no-sandbox", "--disable-dev-shm-usage"],
-            "text_mode": False,
+            "extra_args": spec["args"],
+            "text_mode": is_web,
+            "light_mode": True,
+            "verbose": False,
         }
         if use_persistent:
             cfg_kwargs["user_data_dir"] = str(SEO.profile)
         return BrowserConfig(**cfg_kwargs)
 
-    def _is_google_captcha(self, html_content: str, status_code: int) -> bool:
+    def _is_google_captcha(
+        self, html_content: str, status_code: int, final_url: str = ""
+    ) -> bool:
+        url_low = (final_url or "").lower()
+        if "/sorry/" in url_low or status_code in (403, 429):
+            return True
         low = (html_content or "").lower()
+        has_organic_dom = (
+            'class="tf2cxc"' in low
+            or 'class="yurubf"' in low
+            or 'id="rso"' in low
+        )
+        if has_organic_dom and status_code == 200:
+            return False
         blocked_text = any(
             s in low
             for s in (
@@ -97,12 +142,14 @@ class EngineScanRunner:
                 "to continue, please type the characters below",
                 "robot olmadığını kanıtla",
                 "recaptcha__tr.js",
+                "captcha-form",
+                "solvesimplechallenge",
             )
         )
-        sorry = len(html_content) < 30000 and any(
-            s in low for s in ("solvesimplechallenge", '<form action="index"', "recaptcha")
+        sorry = len(html_content) < 30000 and (
+            '<form action="index"' in low or "g-recaptcha" in low
         )
-        return blocked_text or sorry or status_code in (403, 429) or "robot.png" in low
+        return blocked_text or sorry or "robot.png" in low
 
     async def _try_google_api_pool(self, keyword: str) -> KeywordRankResult | None:
         if self.engine.name != "google" or self.search_type != "web":
@@ -140,9 +187,17 @@ class EngineScanRunner:
                             seen_domains.add(it.domain)
                             it.rank = len(items) + 1
                             items.append(it)
+                    found_target = any(
+                        self.engine.domains_match(r.domain, self.domain) for r in items
+                    )
+                    if (found_target and len(items) >= 5) or len(items) >= max_to_fetch:
+                        break
                 elif status in (403, 429):
                     await vault_service.increment_google_key_usage(
-                        session, key_row.id, count=key_row.daily_limit, error_msg="Günlük kota aşıldı"
+                        session,
+                        key_row.id,
+                        count=key_row.daily_limit,
+                        error_msg="Günlük kota aşıldı",
                     )
                 else:
                     await vault_service.increment_google_key_usage(
@@ -163,12 +218,12 @@ class EngineScanRunner:
     async def _scan_keyword_browser(
         self, crawler: AsyncWebCrawler, keyword: str
     ) -> KeywordRankResult:
-        delay_sec = 3.5 if self.engine.name == "yandex" else 1.5
+        delay_sec = 2.2 if self.engine.name == "yandex" else 1.0
         run_config = CrawlerRunConfig(
             cache_mode=CacheMode.BYPASS,
             verbose=False,
             delay_before_return_html=delay_sec,
-            magic=True,
+            magic=self.engine.name == "google",
         )
         max_pages = 1 if self.search_type != "web" else min(max(1, (self.max_rank + 9) // 10), 4)
         combined: list[SearchResultItem] = []
@@ -187,20 +242,24 @@ class EngineScanRunner:
             crawl_result: Any = await crawler.arun(url=url, config=run_config)
             html_content = crawl_result.html or ""
             status_code = getattr(crawl_result, "status_code", 200) or 200
+            final_url = str(getattr(crawl_result, "url", "") or "")
 
             if (
                 self.engine.name == "google"
                 and page_num == 1
                 and crawl_result.success
                 and len(html_content) < 25000
-                and not self._is_google_captcha(html_content, status_code)
+                and not self._is_google_captcha(html_content, status_code, final_url)
             ):
-                await asyncio.sleep(2.0)
+                await asyncio.sleep(1.5)
                 crawl_result = await crawler.arun(url=url, config=run_config)
                 html_content = crawl_result.html or ""
                 status_code = getattr(crawl_result, "status_code", 200) or 200
+                final_url = str(getattr(crawl_result, "url", "") or "")
 
-            if self.engine.name == "google" and self._is_google_captcha(html_content, status_code):
+            if self.engine.name == "google" and self._is_google_captcha(
+                html_content, status_code, final_url
+            ):
                 GoogleSessionChecker().mark_blocked(f"captcha_during_scan:{keyword}")
                 send_captcha_alert(keyword=keyword, engine="Google")
                 self.captcha_blocked = True
@@ -255,7 +314,8 @@ class EngineScanRunner:
             if (found_target and len(combined) >= 5) or len(combined) >= self.max_rank or added == 0:
                 break
             if page_num < max_pages:
-                await asyncio.sleep(random.uniform(1.5, 2.5))
+                pause = random.uniform(1.2, 2.0) if self.engine.name == "google" else random.uniform(0.7, 1.3)
+                await asyncio.sleep(pause)
 
         return self.engine.evaluate_target_domain(
             keyword=keyword,
@@ -274,7 +334,7 @@ class EngineScanRunner:
     ) -> list[KeywordRankResult]:
         if self.engine.name == "google" and is_server_mode():
             checker = GoogleSessionChecker()
-            if not await checker.is_healthy():
+            if not await checker.is_healthy(language=self.language):
                 first_kw = self.keywords[0] if self.keywords else "Google"
                 send_captcha_alert(keyword=first_kw, engine="Google")
                 self.captcha_blocked = True
@@ -294,53 +354,101 @@ class EngineScanRunner:
                     for kw in self.keywords
                 ]
 
-        results: list[KeywordRankResult] = []
         total = len(self.keywords)
         crawler_cm: AsyncWebCrawler | None = None
         crawler: AsyncWebCrawler | None = None
+        crawler_lock = asyncio.Lock()
 
         async def _get_crawler() -> AsyncWebCrawler:
             nonlocal crawler_cm, crawler
-            if crawler is None:
-                cfg = await asyncio.to_thread(self._create_browser_config)
-                crawler_cm = AsyncWebCrawler(config=cfg)
-                crawler = await crawler_cm.__aenter__()
-            return crawler
+            async with crawler_lock:
+                if crawler is None:
+                    cfg = await asyncio.to_thread(self._create_browser_config)
+                    crawler_cm = AsyncWebCrawler(config=cfg)
+                    crawler = await crawler_cm.__aenter__()
+                return crawler
 
-        with SEO.job():
+        concurrency = ENGINE_CONCURRENCY.get(self.engine.name, 2)
+        results: list[KeywordRankResult] = []
+
+        # Only acquire SEO.job() lock for Google (which uses the shared persistent profile)
+        lock_ctx = SEO.job() if self.engine.name == "google" else contextlib.nullcontext()
+        with lock_ctx:
             try:
-                for idx, kw in enumerate(self.keywords, 1):
-                    if should_stop and should_stop():
-                        break
-                    try:
-                        api_res = await self._try_google_api_pool(kw)
-                        res = api_res if api_res is not None else await self._scan_keyword_browser(await _get_crawler(), kw)
-                    except Exception as exc:
-                        res = KeywordRankResult(
-                            keyword=kw,
-                            engine=self.engine.name,
-                            found=False,
-                            rank=None,
-                            url=None,
-                            title=f"Hata: {exc}",
-                            top_competitors=[],
-                            total_results_checked=0,
-                            search_type=self.search_type,
-                        )
-                    results.append(res)
-                    if self.captcha_blocked:
-                        break
-                    if on_progress:
-                        await on_progress(idx, total, kw, res)
-                    if should_stop and should_stop():
-                        break
-                    if idx < total:
-                        delay = (
-                            max(self.delay_seconds, 3.5) + random.uniform(1.0, 3.0)
-                            if self.engine.name == "google"
-                            else self.delay_seconds + random.uniform(0.5, 1.5)
-                        )
-                        await asyncio.sleep(delay)
+                if concurrency <= 1:
+                    for idx, kw in enumerate(self.keywords, 1):
+                        if should_stop and should_stop():
+                            break
+                        if self.on_start:
+                            await self.on_start(idx, total, kw)
+                        served_via_api = False
+                        try:
+                            api_res = await self._try_google_api_pool(kw)
+                            if api_res is not None:
+                                res = api_res
+                                served_via_api = True
+                            else:
+                                res = await self._scan_keyword_browser(await _get_crawler(), kw)
+                        except Exception as exc:
+                            res = KeywordRankResult(
+                                keyword=kw,
+                                engine=self.engine.name,
+                                found=False,
+                                rank=None,
+                                url=None,
+                                title=f"Hata: {exc}",
+                                top_competitors=[],
+                                total_results_checked=0,
+                                search_type=self.search_type,
+                            )
+                        results.append(res)
+                        if self.captcha_blocked:
+                            break
+                        if on_progress:
+                            await on_progress(idx, total, kw, res)
+                        if should_stop and should_stop():
+                            break
+                        if idx < total and not served_via_api:
+                            delay = max(self.delay_seconds, 2.5) + random.uniform(0.8, 2.0)
+                            await asyncio.sleep(delay)
+                else:
+                    sem = asyncio.Semaphore(concurrency)
+                    done_count = 0
+                    progress_lock = asyncio.Lock()
+                    ordered: dict[int, KeywordRankResult] = {}
+
+                    async def _worker(idx: int, kw: str) -> None:
+                        nonlocal done_count
+                        async with sem:
+                            if should_stop and should_stop():
+                                return
+                            if self.on_start:
+                                await self.on_start(idx, total, kw)
+                            try:
+                                res = await self._scan_keyword_browser(await _get_crawler(), kw)
+                            except Exception as exc:
+                                res = KeywordRankResult(
+                                    keyword=kw,
+                                    engine=self.engine.name,
+                                    found=False,
+                                    rank=None,
+                                    url=None,
+                                    title=f"Hata: {exc}",
+                                    top_competitors=[],
+                                    total_results_checked=0,
+                                    search_type=self.search_type,
+                                )
+                            async with progress_lock:
+                                ordered[idx] = res
+                                done_count += 1
+                                cur = done_count
+                            if on_progress:
+                                await on_progress(cur, total, kw, res)
+                            if not (should_stop and should_stop()):
+                                await asyncio.sleep(random.uniform(0.5, 1.1))
+
+                    await asyncio.gather(*[_worker(i, k) for i, k in enumerate(self.keywords, 1)])
+                    results = [ordered[i] for i in sorted(ordered)]
             finally:
                 if crawler_cm is not None:
                     with contextlib.suppress(Exception):

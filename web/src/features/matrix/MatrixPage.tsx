@@ -9,12 +9,14 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ArrowUpDown, Grid3X3, RefreshCw, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Grid3X3, Loader2, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/shared/api/client';
 import type { MatrixRefreshAdsResponse, MatrixResponse, MatrixRow } from '@/shared/api/types';
+import { LiveScanBanner } from '@/shared/components/LiveScanBanner';
 import { DeltaBadge, RankBadge } from '@/shared/components/Metrics';
 import { cn } from '@/shared/lib/cn';
+import { scanTargetKey, useLiveScanStore } from '@/shared/stores/liveScan';
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Skeleton } from '@/shared/ui/primitives';
 
 const VERTICALS = [
@@ -53,6 +55,24 @@ export default function MatrixPage() {
   const vertical = searchParams.get('vertical') || 'web';
   const [query, setQuery] = useState('');
   const [sorting, setSorting] = useState<SortingState>([{ id: 'search_volume', desc: true }]);
+  const liveStatus = useLiveScanStore((s) => s.status);
+  const recentUpdates = useLiveScanStore((s) => s.recentUpdates);
+
+  const { activeSlotKeys, activeKeywords } = useMemo(() => {
+    const slotKeys = new Set<string>();
+    const kwSet = new Set<string>();
+    if (
+      liveStatus.is_scanning &&
+      liveStatus.domain?.toLowerCase() === domain.toLowerCase() &&
+      liveStatus.search_type.toLowerCase() === vertical.toLowerCase()
+    ) {
+      for (const t of liveStatus.active_targets ?? []) {
+        slotKeys.add(scanTargetKey(t.engine, t.device, t.keyword));
+        kwSet.add(t.keyword.trim().toLowerCase());
+      }
+    }
+    return { activeSlotKeys: slotKeys, activeKeywords: kwSet };
+  }, [liveStatus, domain, vertical]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['matrix', domain, vertical],
@@ -92,9 +112,17 @@ export default function MatrixPage() {
         header: 'Anahtar Kelime',
         sortDescFirst: false,
         meta: { sticky: true },
-        cell: ({ row }) => (
-          <span className="font-medium text-fg-primary">{row.original.keyword}</span>
-        ),
+        cell: ({ row }) => {
+          const isRowActive = activeKeywords.has(row.original.keyword.trim().toLowerCase());
+          return (
+            <span className="inline-flex items-center gap-2 font-medium text-fg-primary">
+              {isRowActive ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent shrink-0" />
+              ) : null}
+              <span>{row.original.keyword}</span>
+            </span>
+          );
+        },
       },
       {
         id: 'search_volume',
@@ -170,28 +198,51 @@ export default function MatrixPage() {
       },
     ];
 
-    const slotCols: ColumnDef<MatrixRow>[] = slots.map((slot) => ({
-      id: `slot_${slot}`,
-      header: slot.replace('_', ' / '),
-      accessorFn: (row) => row.cells[slot]?.rank ?? undefined,
-      sortUndefined: 'last',
-      sortDescFirst: false,
-      meta: { align: 'center' },
-      cell: ({ row }) => {
-        const cell = row.original.cells[slot];
-        return cell ? (
-          <div className="inline-flex items-center gap-1.5">
-            <RankBadge rank={cell.rank} />
-            {cell.delta ? <DeltaBadge delta={cell.delta} /> : null}
-          </div>
-        ) : (
-          <span className="text-fg-muted">—</span>
-        );
-      },
-    }));
+    const slotCols: ColumnDef<MatrixRow>[] = slots.map((slot) => {
+      const [eng = '', dev = 'desktop'] = slot.split('_');
+      return {
+        id: `slot_${slot}`,
+        header: slot.replace('_', ' / '),
+        accessorFn: (row) => row.cells[slot]?.rank ?? undefined,
+        sortUndefined: 'last',
+        sortDescFirst: false,
+        meta: { align: 'center' },
+        cell: ({ row }) => {
+          const targetKey = scanTargetKey(eng, dev, row.original.keyword);
+          const isScanningCell = activeSlotKeys.has(targetKey);
+          const isFreshCell = !isScanningCell && Boolean(recentUpdates[targetKey]);
+          if (isScanningCell) {
+            return (
+              <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft/60 px-2 py-0.5 text-[11px] font-medium text-accent animate-pulse">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>Taranıyor</span>
+              </span>
+            );
+          }
+          const cell = row.original.cells[slot];
+          return (
+            <div
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors duration-500',
+                isFreshCell && 'bg-emerald-500/15 ring-1 ring-emerald-500/30',
+              )}
+            >
+              {cell ? (
+                <>
+                  <RankBadge rank={cell.rank} />
+                  {cell.delta ? <DeltaBadge delta={cell.delta} /> : null}
+                </>
+              ) : (
+                <span className="text-fg-muted">—</span>
+              )}
+            </div>
+          );
+        },
+      };
+    });
 
     return [...base, ...slotCols];
-  }, [data?.slots]);
+  }, [data?.slots, activeKeywords, activeSlotKeys, recentUpdates]);
 
   const table = useReactTable({
     data: filteredRows,
@@ -238,6 +289,8 @@ export default function MatrixPage() {
           </div>
         }
       />
+
+      <LiveScanBanner domain={domain} />
 
       {isLoading ? (
         <Skeleton className="h-72" />

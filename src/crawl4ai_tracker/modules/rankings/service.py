@@ -98,6 +98,143 @@ def _row_to_item(
     )
 
 
+async def create_scan_run(
+    session: AsyncSession,
+    *,
+    domain: str,
+    engine: str,
+    device: str,
+    search_type: str,
+    location: str,
+    language: str,
+    max_rank: int,
+) -> int:
+    """Create a ScanRun row (and Project if missing) and return its ID."""
+    clean = normalize_domain(domain)
+    now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+    if (
+        await session.execute(select(Project).where(Project.domain == clean))
+    ).scalar_one_or_none() is None:
+        session.add(Project(domain=clean, created_at=now_str))
+
+    run = ScanRun(
+        domain=clean,
+        engine=engine.lower(),
+        device=device.lower(),
+        search_type=search_type.lower(),
+        location=location.lower(),
+        language=language.lower(),
+        max_rank=max_rank,
+        scanned_at=now_str,
+    )
+    session.add(run)
+    await session.commit()
+    await session.refresh(run)
+    return run.id
+
+
+async def _add_ranking_row(
+    session: AsyncSession,
+    *,
+    run_id: int,
+    clean_domain: str,
+    engine: str,
+    device: str,
+    search_type: str,
+    max_rank: int,
+    res: KeywordRankResult,
+    now_str: str,
+) -> None:
+    prev_row = (
+        await session.execute(
+            select(Ranking.rank)
+            .where(
+                Ranking.domain == clean_domain,
+                Ranking.keyword == res.keyword,
+                Ranking.engine == engine.lower(),
+                Ranking.device == device.lower(),
+                Ranking.search_type == search_type.lower(),
+            )
+            .order_by(Ranking.id.desc())
+            .limit(1)
+        )
+    ).first()
+    prev_rank = prev_row[0] if prev_row else None
+
+    if prev_rank is None and res.rank is not None:
+        change = "YENİ"
+    elif prev_rank is not None and res.rank is None:
+        change = f"KAYIP (önce: {prev_rank})"
+    elif prev_rank is not None and res.rank is not None:
+        diff = prev_rank - res.rank
+        change = f"+{diff}" if diff > 0 else (f"{diff}" if diff < 0 else "0")
+    else:
+        change = "—"
+
+    top_comp_dom = res.top_competitors[0].domain if res.top_competitors else "—"
+    top_comp_url = res.top_competitors[0].url if res.top_competitors else "—"
+    comps_json = json.dumps(
+        [
+            {"rank": c.rank, "domain": c.domain, "url": c.url, "title": c.title}
+            for c in res.top_competitors[:10]
+        ],
+        ensure_ascii=False,
+    )
+    sf_json = json.dumps(res.serp_features.to_dict(), ensure_ascii=False)
+
+    session.add(
+        Ranking(
+            run_id=run_id,
+            domain=clean_domain,
+            keyword=res.keyword,
+            engine=engine.lower(),
+            device=device.lower(),
+            search_type=search_type.lower(),
+            found=bool(res.found),
+            rank=res.rank,
+            prev_rank=prev_rank,
+            max_rank=max_rank,
+            change=change,
+            url=res.url,
+            title=res.title,
+            top_competitor_domain=top_comp_dom,
+            top_competitor_url=top_comp_url,
+            serp_features=sf_json,
+            top_competitors_json=comps_json,
+            scanned_at=now_str,
+        )
+    )
+
+
+async def record_single_ranking(
+    session: AsyncSession,
+    *,
+    run_id: int,
+    domain: str,
+    engine: str,
+    device: str,
+    search_type: str,
+    max_rank: int,
+    result: KeywordRankResult,
+) -> None:
+    """Persist one scanned keyword result immediately so live views update in real time."""
+    clean = normalize_domain(domain)
+    now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+    await _add_ranking_row(
+        session,
+        run_id=run_id,
+        clean_domain=clean,
+        engine=engine,
+        device=device,
+        search_type=search_type,
+        max_rank=max_rank,
+        res=result,
+        now_str=now_str,
+    )
+    await session.commit()
+
+
 async def record_scan_results(
     session: AsyncSession,
     *,
@@ -114,7 +251,9 @@ async def record_scan_results(
     clean = normalize_domain(domain)
     now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
-    if (await session.execute(select(Project).where(Project.domain == clean))).scalar_one_or_none() is None:
+    if (
+        await session.execute(select(Project).where(Project.domain == clean))
+    ).scalar_one_or_none() is None:
         session.add(Project(domain=clean, created_at=now_str))
 
     run = ScanRun(
@@ -131,64 +270,16 @@ async def record_scan_results(
     await session.flush()
 
     for res in results:
-        prev_row = (
-            await session.execute(
-                select(Ranking.rank)
-                .where(
-                    Ranking.domain == clean,
-                    Ranking.keyword == res.keyword,
-                    Ranking.engine == engine.lower(),
-                    Ranking.device == device.lower(),
-                    Ranking.search_type == search_type.lower(),
-                )
-                .order_by(Ranking.id.desc())
-                .limit(1)
-            )
-        ).first()
-        prev_rank = prev_row[0] if prev_row else None
-
-        if prev_rank is None and res.rank is not None:
-            change = "YENİ"
-        elif prev_rank is not None and res.rank is None:
-            change = f"KAYIP (önce: {prev_rank})"
-        elif prev_rank is not None and res.rank is not None:
-            diff = prev_rank - res.rank
-            change = f"+{diff}" if diff > 0 else (f"{diff}" if diff < 0 else "0")
-        else:
-            change = "—"
-
-        top_comp_dom = res.top_competitors[0].domain if res.top_competitors else "—"
-        top_comp_url = res.top_competitors[0].url if res.top_competitors else "—"
-        comps_json = json.dumps(
-            [
-                {"rank": c.rank, "domain": c.domain, "url": c.url, "title": c.title}
-                for c in res.top_competitors[:10]
-            ],
-            ensure_ascii=False,
-        )
-        sf_json = json.dumps(res.serp_features.to_dict(), ensure_ascii=False)
-
-        session.add(
-            Ranking(
-                run_id=run.id,
-                domain=clean,
-                keyword=res.keyword,
-                engine=engine.lower(),
-                device=device.lower(),
-                search_type=search_type.lower(),
-                found=bool(res.found),
-                rank=res.rank,
-                prev_rank=prev_rank,
-                max_rank=max_rank,
-                change=change,
-                url=res.url,
-                title=res.title,
-                top_competitor_domain=top_comp_dom,
-                top_competitor_url=top_comp_url,
-                serp_features=sf_json,
-                top_competitors_json=comps_json,
-                scanned_at=now_str,
-            )
+        await _add_ranking_row(
+            session,
+            run_id=run.id,
+            clean_domain=clean,
+            engine=engine,
+            device=device,
+            search_type=search_type,
+            max_rank=max_rank,
+            res=res,
+            now_str=now_str,
         )
 
     await session.commit()

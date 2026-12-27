@@ -1006,6 +1006,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActiveScanTarget */
+        ActiveScanTarget: {
+            /** Keyword */
+            keyword: string;
+            /** Engine */
+            engine: string;
+            /** Device */
+            device: string;
+        };
         /** BacklinkProfileOut */
         BacklinkProfileOut: {
             /** Domain */
@@ -1996,6 +2005,8 @@ export interface components {
             current_engine?: string | null;
             /** Current Device */
             current_device?: string | null;
+            /** Active Targets */
+            active_targets?: components["schemas"]["ActiveScanTarget"][];
             /**
              * Phase Title
              * @default

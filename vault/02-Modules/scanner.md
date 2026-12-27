@@ -29,12 +29,13 @@ Durum makinesi (`idle → queued → running → paused_captcha | stopping`) ile
 
 ## Kritik Değişmezler (Invariants)
 - `ScanOrchestrator` yalnızca `app.state.scanner` üzerinden enjekte edilir; global değişken kullanılmaz.
-- Google Web taramalarında aktif ve kotası müsait Custom Search API anahtarı varsa tarayıcı açılmadan önce API havuzu denenir.
+- Farklı arama motorları (`google`, `bing`, `yandex`, `duckduckgo`) paralel çalışır; aynı motor içindeki cihazlar sıralı kalır. Bing/DuckDuckGo/Yandex kelime bazında kontrollü eşzamanlılık (`ENGINE_CONCURRENCY`) kullanır.
+- Google Web taramalarında aktif ve kotası müsait Custom Search API anahtarı varsa tarayıcı açılmadan önce API havuzu denenir; hedef domain 1. sayfada bulunduğunda erken çıkış yapılır ve API yanıtı sonrası tarayıcı beklemesi uygulanmaz.
 - Manuel tarama başlatıldığında arka plan zamanlayıcı taraması çalışıyorsa kullanıcıya öncelik verilir.
-- Google CAPTCHA tespit edildiğinde kalan kelimeler `_paused_context` içinde saklanır; kullanıcı doğrulama sonrası `/scanner/captcha/resolve` ile kaldığı yerden devam eder.
+- Google CAPTCHA tespit edildiğinde yalnızca kalan `(engine, device, keywords)` kuyruğu `_paused_context["jobs"]` içinde saklanır; kullanıcı doğrulama penceresini kapattıktan sonra `/scanner/captcha/resolve` ile tam kaldığı yerden devam eder (`build_google_browser_spec` tüm tarayıcı/kontrol/doğrulama süreçlerinde aynı profil/UA/dil ayarını paylaşır).
 
 ## Yüzeyler
 - **API:** `/api/v1/scanner/status`, `/start`, `/stop`, `/clear`, `/captcha/status`, `/captcha/launch`, `/captcha/resolve`
-- **WebSocket:** `/ws/events` (`scan.snapshot`, `scan.started`, `scan.phase`, `scan.progress`, `scan.captcha_paused`, `scan.completed`)
+- **WebSocket:** `/ws/events` (`scan.snapshot`, `scan.started`, `scan.phase`, `scan.active`, `scan.progress`, `scan.captcha_paused`, `scan.completed`) — `active_targets` o an taranan `(keyword, engine, device)` listesini taşır ve her kelime bittiği saniye SQLite'a anlık kaydedilir.
 - **Özel URL:** `/projects/:domain/scan` + her sayfada üst bardan açılan `LiveScanDrawer`
 - **Test:** `tests/test_scanner_and_edge_cases.py`

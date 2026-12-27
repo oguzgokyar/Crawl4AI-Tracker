@@ -33,6 +33,7 @@ last_verified: 2026-12-27
 - **Loop Değişkeni Yakalama (Ruff B023):** `for` döngüsü içinde tanımlanan async callback'lerde (`_on_progress`) döngü değişkenlerini varsayılan parametreyle (`_eng=eng_name`) bağla.
 - **RSA İmzalama Tipi:** `load_pem_private_key()` dönüşünü `isinstance(key, RSAPrivateKey)` ile daralt (Pyright uyumu).
 - **Google Ads API v23 & Erişim Düzeyi:** Eski `v18–v21` uç noktaları HTML 404 dönerek `resp.json()` hatası verir (`v23` + `_safe_json` kullan). Ayrıca Google Ads API erişim seviyesi artık Google Cloud Console'dan yönetilir; `KeywordPlanIdeaService` (`generateKeywordIdeas` / `generateKeywordHistoricalMetrics`) için Explorer yetmez, **Brand Verification + Basic Access** gerekir.
+- **Windows Persistent Chromium Profil Kilidi:** Yerel CAPTCHA doğrulama penceresi (`launch_local_captcha_browser`) açıkken `SEO.profile` kilitlenir; `is_captcha_browser_open()` kontrol edilmeden `GoogleSessionChecker` başlatılırsa profil kilidi hatası verir. Ayrıca `engine_runner`, `google_session` ve `launch_local_captcha_browser` mutlaka `build_google_browser_spec()` ile aynı UA/viewport/locale ayarını kullanmalıdır.
 
 ## Frontend & UI
 - **Türkçe Locale + Tailwind `uppercase`:** `cmdk` gibi kapsayıcılarda `uppercase` sınıfını tüm `Command.Group` üzerine verme (URL yolları `/OVERVİEW` gibi bozulur); yalnızca başlığa (`[&_[cmdk-group-heading]]:uppercase`) uygula.

@@ -9,9 +9,10 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Download, ExternalLink, Search } from 'lucide-react';
+import { ArrowUpDown, Download, ExternalLink, Loader2, Search } from 'lucide-react';
 import { apiFetch, apiUrl } from '@/shared/api/client';
 import type { RankingItem, RankingsResponse } from '@/shared/api/types';
+import { LiveScanBanner } from '@/shared/components/LiveScanBanner';
 import {
   DeltaBadge,
   RankBadge,
@@ -20,6 +21,7 @@ import {
   StatCard,
 } from '@/shared/components/Metrics';
 import { cn, formatShortUrl } from '@/shared/lib/cn';
+import { scanTargetKey, useLiveScanStore } from '@/shared/stores/liveScan';
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Select, Skeleton } from '@/shared/ui/primitives';
 import { KeywordDetailSheet } from './KeywordDetailSheet';
 
@@ -43,6 +45,19 @@ export default function RankingsPage() {
   const selectedKeyword = searchParams.get('keyword');
 
   const [sorting, setSorting] = useState<SortingState>([]);
+  const liveStatus = useLiveScanStore((s) => s.status);
+  const recentUpdates = useLiveScanStore((s) => s.recentUpdates);
+
+  const activeKeySet = useMemo(() => {
+    const set = new Set<string>();
+    if (!liveStatus.is_scanning) return set;
+    if (liveStatus.domain?.toLowerCase() !== domain.toLowerCase()) return set;
+    if (liveStatus.search_type.toLowerCase() !== vertical.toLowerCase()) return set;
+    for (const t of liveStatus.active_targets ?? []) {
+      set.add(scanTargetKey(t.engine, t.device, t.keyword));
+    }
+    return set;
+  }, [liveStatus, domain, vertical]);
 
   const updateParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -85,20 +100,33 @@ export default function RankingsPage() {
       {
         accessorKey: 'keyword',
         header: 'Anahtar Kelime',
-        cell: ({ row }) => (
-          <button
-            type="button"
-            onClick={() => updateParam('keyword', row.original.keyword)}
-            className="text-left font-medium text-fg-primary hover:text-accent transition-colors cursor-pointer"
-          >
-            {row.original.keyword}
-            {row.original.is_excluded ? (
-              <Badge tone="rose" className="ml-2 text-[10px]">
-                Hariç
-              </Badge>
-            ) : null}
-          </button>
-        ),
+        cell: ({ row }) => {
+          const isScanningRow = activeKeySet.has(
+            scanTargetKey(row.original.engine, row.original.device, row.original.keyword),
+          );
+          return (
+            <button
+              type="button"
+              onClick={() => updateParam('keyword', row.original.keyword)}
+              className="inline-flex items-center gap-2 text-left font-medium text-fg-primary hover:text-accent transition-colors cursor-pointer"
+            >
+              {isScanningRow ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent shrink-0" />
+              ) : null}
+              <span>{row.original.keyword}</span>
+              {isScanningRow ? (
+                <Badge tone="accent" className="text-[10px] animate-pulse">
+                  Taranıyor
+                </Badge>
+              ) : null}
+              {row.original.is_excluded ? (
+                <Badge tone="rose" className="text-[10px]">
+                  Hariç
+                </Badge>
+              ) : null}
+            </button>
+          );
+        },
       },
       {
         accessorKey: 'device',
@@ -109,7 +137,19 @@ export default function RankingsPage() {
         accessorKey: 'rank',
         header: 'Sıra',
         sortingFn: (a, b) => (a.original.rank ?? 999) - (b.original.rank ?? 999),
-        cell: ({ row }) => <RankBadge rank={row.original.rank} />,
+        cell: ({ row }) => {
+          const isScanningRow = activeKeySet.has(
+            scanTargetKey(row.original.engine, row.original.device, row.original.keyword),
+          );
+          return isScanningRow ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              <span>...</span>
+            </span>
+          ) : (
+            <RankBadge rank={row.original.rank} />
+          );
+        },
       },
       {
         accessorKey: 'delta',
@@ -158,7 +198,7 @@ export default function RankingsPage() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searchParams],
+    [searchParams, activeKeySet],
   );
 
   const table = useReactTable({
@@ -190,6 +230,9 @@ export default function RankingsPage() {
           </>
         }
       />
+
+      {/* Live Scan Banner */}
+      <LiveScanBanner domain={domain} />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -296,15 +339,31 @@ export default function RankingsPage() {
                 ))}
               </thead>
               <tbody className="divide-y divide-border-subtle">
-                {table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-bg-hover/60 transition-colors">
-                    {row.getVisibleCells().map((cell) => (
-                      <td key={cell.id} className="px-3.5 py-2.5 whitespace-nowrap">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {table.getRowModel().rows.map((row) => {
+                  const key = scanTargetKey(
+                    row.original.engine,
+                    row.original.device,
+                    row.original.keyword,
+                  );
+                  const isScanningRow = activeKeySet.has(key);
+                  const isFreshRow = !isScanningRow && Boolean(recentUpdates[key]);
+                  return (
+                    <tr
+                      key={row.id}
+                      className={cn(
+                        'transition-colors duration-500 hover:bg-bg-hover/60',
+                        isScanningRow && 'bg-accent-soft/45 shadow-[inset_3px_0_0_0_var(--color-accent)]',
+                        isFreshRow && 'bg-emerald-500/10',
+                      )}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-3.5 py-2.5 whitespace-nowrap">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

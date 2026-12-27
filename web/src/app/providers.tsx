@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
-import type { ScanStatus } from '@/shared/api/types';
+import type { ScanLogEntry, ScanStatus } from '@/shared/api/types';
 import { useLiveScanStore } from '@/shared/stores/liveScan';
 import { useWorkspaceStore } from '@/shared/stores/workspace';
 
@@ -19,12 +19,30 @@ function WebSocketBridge() {
   const qc = useQueryClient();
   const setConnected = useLiveScanStore((s) => s.setConnected);
   const setStatus = useLiveScanStore((s) => s.setStatus);
+  const markUpdated = useLiveScanStore((s) => s.markUpdated);
+  const pruneRecentUpdates = useLiveScanStore((s) => s.pruneRecentUpdates);
   const setLiveDrawerOpen = useWorkspaceStore((s) => s.setLiveDrawerOpen);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
     let timer: number | null = null;
+    let liveInvalidateTimer: number | null = null;
     let disposed = false;
+
+    const scheduleLiveRefresh = (domain?: string | null) => {
+      if (liveInvalidateTimer !== null) return;
+      liveInvalidateTimer = window.setTimeout(() => {
+        liveInvalidateTimer = null;
+        if (domain) {
+          void qc.invalidateQueries({ queryKey: ['rankings', domain] });
+          void qc.invalidateQueries({ queryKey: ['matrix', domain] });
+          void qc.invalidateQueries({ queryKey: ['overview', domain] });
+        } else {
+          void qc.invalidateQueries({ queryKey: ['rankings'] });
+          void qc.invalidateQueries({ queryKey: ['matrix'] });
+        }
+      }, 300);
+    };
 
     const connect = () => {
       if (disposed) return;
@@ -42,13 +60,27 @@ function WebSocketBridge() {
 
       ws.onmessage = (evt) => {
         try {
-          const msg = JSON.parse(evt.data) as { type: string; status?: ScanStatus; domain?: string; outcome?: string; error?: string };
+          const msg = JSON.parse(evt.data) as {
+            type: string;
+            status?: ScanStatus;
+            entry?: ScanLogEntry;
+            domain?: string;
+            outcome?: string;
+            error?: string;
+          };
           if (msg.status) {
             setStatus(msg.status);
           }
-          if (msg.type === 'scan.captcha_paused') {
+          if (msg.type === 'scan.progress') {
+            if (msg.entry) {
+              markUpdated(msg.entry.engine, msg.entry.device, msg.entry.keyword);
+              window.setTimeout(() => pruneRecentUpdates(), 2600);
+            }
+            scheduleLiveRefresh(msg.status?.domain ?? msg.domain);
+          } else if (msg.type === 'scan.captcha_paused') {
             toast.warning('Google CAPTCHA algılandı — doğrulama gerekiyor.');
             setLiveDrawerOpen(true);
+            scheduleLiveRefresh(msg.status?.domain ?? msg.domain);
           } else if (msg.type === 'scan.completed') {
             if (msg.outcome === 'completed') {
               toast.success(`${msg.domain ?? 'Proje'} taraması tamamlandı.`);
@@ -73,9 +105,10 @@ function WebSocketBridge() {
     return () => {
       disposed = true;
       if (timer) window.clearTimeout(timer);
+      if (liveInvalidateTimer) window.clearTimeout(liveInvalidateTimer);
       ws?.close();
     };
-  }, [qc, setConnected, setLiveDrawerOpen, setStatus]);
+  }, [qc, setConnected, setLiveDrawerOpen, setStatus, markUpdated, pruneRecentUpdates]);
 
   return null;
 }

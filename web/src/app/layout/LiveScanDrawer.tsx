@@ -101,7 +101,7 @@ export function LiveScanDrawer() {
                 <h3 className="text-xs font-semibold text-amber-300">Google CAPTCHA Doğrulaması Gerekli</h3>
                 <p className="text-[11px] text-fg-secondary">
                   Engellenen kelime: <span className="font-mono text-fg-primary">{status.blocked_keyword || '—'}</span>.
-                  Tarayıcıyı açıp doğrulamayı tamamlayın, ardından taramayı kaldığı yerden devam ettirin.
+                  Doğrulama tarayıcısını açıp CAPTCHA'yı çözün, arama sonuçları açılınca <strong>tarayıcı penceresini kapatın</strong> ve ardından devam ettirin.
                 </p>
               </div>
             </div>

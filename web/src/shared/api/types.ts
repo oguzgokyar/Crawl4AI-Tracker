@@ -193,6 +193,12 @@ export interface ScanLogEntry {
   url: string | null;
 }
 
+export interface ActiveScanTarget {
+  keyword: string;
+  engine: string;
+  device: string;
+}
+
 export interface ScanStatus {
   state: 'idle' | 'queued' | 'running' | 'paused_captcha' | 'stopping';
   is_scanning: boolean;
@@ -207,6 +213,7 @@ export interface ScanStatus {
   current_keyword: string | null;
   current_engine: string | null;
   current_device: string | null;
+  active_targets?: ActiveScanTarget[];
   phase_title: string;
   started_at: string | null;
   paused_for_captcha: boolean;
