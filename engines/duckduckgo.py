@@ -19,13 +19,15 @@ class DuckDuckGoEngine(BaseEngine):
         location: str = "tr",
         language: str = "tr",
         num_results: int = 30,
-        search_type: str = "web"
+        search_type: str = "web",
+        page: int = 1
     ) -> str:
         loc_data = LOCATIONS.get(location, LOCATIONS["tr"])
         kl = loc_data.get("ddg_kl", "tr-tr")
         encoded_query = urllib.parse.quote(keyword)
         # DuckDuckGo HTML endpointi (hızlı, reklamsız, temiz)
-        return f"https://html.duckduckgo.com/html/?q={encoded_query}&kl={kl}"
+        offset_param = f"&s={(page - 1) * 10}&dc={(page - 1) * 10 + 1}" if page > 1 else ""
+        return f"https://html.duckduckgo.com/html/?q={encoded_query}&kl={kl}{offset_param}"
 
     def parse_results(
         self,

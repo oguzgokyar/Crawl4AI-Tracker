@@ -40,7 +40,8 @@ def parse_timestamp(value):
         return None
     try:
         dt = datetime.fromisoformat(value)
-        # Legacy naive values were server-local, not Istanbul-local.
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=UTC)
         return dt.astimezone(UTC)
     except (TypeError, ValueError):
         return None

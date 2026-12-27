@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Google CAPTCHA Telegram Bildirici
------------------------------------
-CAPTCHA tespit edildiğinde Telegram'a bildirim gönderir.
-Dashboard'dan da çağrılabilir: POST /api/google/notify-captcha
+Google CAPTCHA Telegram Bildirici (Opsiyonel, Ortam Değişkeni Tabanlı)
+----------------------------------------------------------------------
+CAPTCHA tespit edildiğinde .env veya ortam değişkenlerinde TELEGRAM_BOT_TOKEN
+ve TELEGRAM_CHAT_ID (veya TELEGRAM_ALLOWED_USERS) tanımlıysa Telegram'a bildirim gönderir.
 """
 
 import os
@@ -13,45 +13,57 @@ import time
 import urllib.request
 import urllib.parse
 
-NOVNC_URL = "http://43.131.47.253:8080/novnc/vnc_auto.html?path=novnc/websockify%3Fservice%3Dseo"
-ENV_FILE = "/opt/data/.env"
-STATE_FILE = "/tmp/google_session_state.json"
+from .browser_runtime import DATA_DIR, PROJECT_DIR
+
+ENV_FILE = os.environ.get("SEO_ENV_FILE") or os.path.join(PROJECT_DIR, ".env")
+STATE_FILE = os.path.join(DATA_DIR, "google_session_state.json")
+
+
+def _get_env_vars():
+    env_vars = {}
+    if ENV_FILE and os.path.exists(ENV_FILE):
+        try:
+            with open(ENV_FILE, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, v = line.split("=", 1)
+                        env_vars[k.strip()] = v.strip().strip('"').strip("'")
+        except Exception:
+            pass
+    return env_vars
 
 
 def _get_telegram_config():
-    env_vars = {}
-    if os.path.exists(ENV_FILE):
-        with open(ENV_FILE) as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    k, v = line.split("=", 1)
-                    env_vars[k.strip()] = v.strip().strip('"').strip("'")
-    token = env_vars.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN", "")
-    chat_id = env_vars.get("TELEGRAM_ALLOWED_USERS", "6970405468").split(",")[0].strip()
-    return token, chat_id
+    env_vars = _get_env_vars()
+    token = os.environ.get("TELEGRAM_BOT_TOKEN") or env_vars.get("TELEGRAM_BOT_TOKEN", "")
+    raw_chat = (
+        os.environ.get("TELEGRAM_CHAT_ID")
+        or env_vars.get("TELEGRAM_CHAT_ID")
+        or os.environ.get("TELEGRAM_ALLOWED_USERS")
+        or env_vars.get("TELEGRAM_ALLOWED_USERS")
+        or ""
+    )
+    chat_id = raw_chat.split(",")[0].strip() if raw_chat else ""
+    novnc_url = os.environ.get("SEO_NOVNC_URL") or env_vars.get("SEO_NOVNC_URL", "")
+    return token.strip(), chat_id, novnc_url.strip()
 
 
 def send_captcha_alert(keyword: str = "", engine: str = "Google"):
-    """CAPTCHA uyarısı gönder."""
-    token, chat_id = _get_telegram_config()
-    if not token:
-        print("[Notifier] Telegram token bulunamadı.", file=sys.stderr)
+    """CAPTCHA uyarısı gönder (yalnızca Telegram yapılandırılmışsa)."""
+    token, chat_id, novnc_url = _get_telegram_config()
+    if not token or not chat_id:
         return False
 
     kw_line = f"\n🔑 <b>Anahtar kelime:</b> <code>{keyword}</code>" if keyword else ""
+    link_line = f'\n\n🔗 <a href="{novnc_url}">Doğrulama Ekranını Aç →</a>' if novnc_url else ""
     msg = (
         f"🚨 <b>Google CAPTCHA Engeli!</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"⚙️ <b>Motor:</b> {engine}{kw_line}\n"
         f"⏰ <b>Zaman:</b> {time.strftime('%H:%M:%S')}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"📋 <b>Yapılacak:</b>\n"
-        f"1️⃣ noVNC'ye bağlan\n"
-        f"2️⃣ Chromium açılacak (otomatik)\n"
-        f"3️⃣ Google CAPTCHA'yı çöz\n"
-        f"4️⃣ Tarayıcıyı kapat — tarama otomatik devam eder\n\n"
-        f"🔗 <a href=\"{NOVNC_URL}\">noVNC'yi Aç →</a>"
+        f"Panelden doğrulama tarayıcısını açıp CAPTCHA'yı çözdükten sonra taramayı devam ettirebilirsiniz.{link_line}"
     )
 
     payload = urllib.parse.urlencode({
@@ -79,8 +91,8 @@ def send_captcha_alert(keyword: str = "", engine: str = "Google"):
 
 def send_resolved_alert():
     """CAPTCHA çözüldü bildirimi."""
-    token, chat_id = _get_telegram_config()
-    if not token:
+    token, chat_id, _ = _get_telegram_config()
+    if not token or not chat_id:
         return False
 
     msg = (

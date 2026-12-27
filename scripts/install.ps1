@@ -1,15 +1,11 @@
-# Crawl4AI Tracker - one-shot installer (Windows PowerShell).
+﻿# Crawl4AI Tracker - one-shot installer (Windows PowerShell).
 #
-#   git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker
-#   cd seo_rank_tracker; powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+#   git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git
+#   cd Crawl4AI-Tracker; powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 param([string]$Python = "python")
 $ErrorActionPreference = "Stop"
 
 $ProjectDir = Split-Path -Parent $PSScriptRoot
-$ParentDir = Split-Path -Parent $ProjectDir
-if ((Split-Path -Leaf $ProjectDir) -ne "seo_rank_tracker") {
-    Write-Error "Klasör adı 'seo_rank_tracker' olmalı: git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker"
-}
 
 $Venv = Join-Path $ProjectDir ".venv"
 if (-not (Test-Path (Join-Path $Venv "Scripts\python.exe"))) {
@@ -26,10 +22,12 @@ Write-Host "▶ Playwright Chromium kuruluyor"
 & $Py -m playwright install chromium
 
 Write-Host "▶ Crawl4AI kurulum sonrası ayarlar"
-& (Join-Path $Venv "Scripts\crawl4ai-setup.exe")
+$Crawl4aiSetup = Join-Path $Venv "Scripts\crawl4ai-setup.exe"
+if (Test-Path $Crawl4aiSetup) {
+    & $Crawl4aiSetup
+}
 
 Write-Host "▶ Sağlık kontrolü"
-Push-Location $ParentDir
-try { & $Py -m seo_rank_tracker.doctor } finally { Pop-Location }
+& $Py (Join-Path $ProjectDir "doctor.py")
 
-Write-Host "`n✅ Kurulum tamam. Panel: cd $ParentDir; $Py -m seo_rank_tracker.dashboard 8080"
+Write-Host "`n✅ Kurulum tamam. Panel: & '$Py' '$ProjectDir\vitrin_run.py' 8080"

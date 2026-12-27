@@ -22,10 +22,11 @@ from .engines.base import KeywordRankResult
 from .db_storage import sqlite_storage
 from .scheduling import DEFAULTS, UTC, normalize_settings, next_due, parse_timestamp, in_window, next_window, slot_still_open
 
+_PROJECT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 _DEFAULT_REPORTS_DIR = (
-    "/opt/data/seo_rank_tracker/reports"
-    if os.path.isdir("/opt/data/seo_rank_tracker")
-    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports")
+    os.environ.get("SEO_REPORTS_DIR")
+    or (os.path.join(os.environ["SEO_DATA_DIR"], "reports") if os.environ.get("SEO_DATA_DIR") else "")
+    or os.path.join(_PROJECT_DIR, "reports")
 )
 
 
@@ -36,11 +37,28 @@ def _flock(file_obj, blocking: bool = True) -> None:
         return
     if os.name == "nt":
         import msvcrt
+        file_obj.seek(0)
         mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
         try:
             msvcrt.locking(file_obj.fileno(), mode, 1)
         except OSError as exc:
             raise BlockingIOError(str(exc)) from exc
+
+
+def _funlock(file_obj) -> None:
+    if fcntl is not None:
+        try:
+            fcntl.flock(file_obj, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        return
+    if os.name == "nt":
+        import msvcrt
+        try:
+            file_obj.seek(0)
+            msvcrt.locking(file_obj.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
 
 
 class StorageManager:
@@ -587,7 +605,7 @@ class StorageManager:
                 ])
 
     def get_keywords(self, domain: str) -> List[str]:
-        """Domain'e ait kayıtlı anahtar kelimeleri getirir."""
+        """Domain'e ait kayıtlı anahtar kelimeleri getirir (özyinelemesiz)."""
         domain_dir = self.get_domain_dir(domain)
         kw_file = os.path.join(domain_dir, "keywords.txt")
         if os.path.exists(kw_file):
@@ -598,10 +616,30 @@ class StorageManager:
                         return keywords
             except Exception:
                 pass
-        
-        # keywords.txt yoksa veya boşsa current_rankings.json'dan çek ve kaydet
-        prev_data = self.load_previous_data(domain)
-        keywords = [item["keyword"].strip() for item in prev_data.get("rankings", []) if item.get("keyword") and not item["keyword"].strip().startswith("#")]
+
+        # keywords.txt yoksa veya boşsa current_rankings.json'ı doğrudan oku (load_previous_data'yı çağırma)
+        keywords: List[str] = []
+        current_json_path = os.path.join(domain_dir, "current_rankings.json")
+        if os.path.exists(current_json_path):
+            try:
+                with open(current_json_path, "r", encoding="utf-8") as f:
+                    raw_data = json.load(f)
+                keywords = [
+                    item["keyword"].strip()
+                    for item in raw_data.get("rankings", [])
+                    if isinstance(item, dict) and item.get("keyword") and not str(item["keyword"]).strip().startswith("#")
+                ]
+            except Exception:
+                keywords = []
+
+        # Hâlâ boşsa SQLite veritabanından yedek olarak oku
+        if not keywords:
+            try:
+                db_kws = sqlite_storage.get_keywords(self._sanitize_domain(domain))
+                keywords = [k.strip() for k in db_kws if k and k.strip() and not k.strip().startswith("#")]
+            except Exception:
+                keywords = []
+
         if keywords:
             self.save_keywords(domain, keywords)
         return keywords
@@ -710,9 +748,12 @@ class StorageManager:
 
     @contextmanager
     def _schedule_lock(self, domain):
-        with open(os.path.join(self.get_domain_dir(domain), '.schedule.lock'), 'a') as lock:
+        with open(os.path.join(self.get_domain_dir(domain), '.schedule.lock'), 'a+') as lock:
             _flock(lock, blocking=True)
-            yield
+            try:
+                yield
+            finally:
+                _funlock(lock)
 
     def _write_schedule(self, domain, data):
         directory = self.get_domain_dir(domain)
@@ -757,12 +798,15 @@ class StorageManager:
             if not s['enabled']:
                 return s
             if s.get('outcome') in ('waiting','running'):
-                with open(os.path.join(self.get_domain_dir(domain), '.schedule-run.lock'), 'a') as run_lock:
+                with open(os.path.join(self.get_domain_dir(domain), '.schedule-run.lock'), 'a+') as run_lock:
                     try:
                         _flock(run_lock, blocking=False)
                     except BlockingIOError:
                         return s
-                    s.update(outcome='interrupted',finished_at=now.isoformat(),error='Önceki süreç tamamlanmadan kapandı')
+                    try:
+                        s.update(outcome='interrupted',finished_at=now.isoformat(),error='Önceki süreç tamamlanmadan kapandı')
+                    finally:
+                        _funlock(run_lock)
             due = parse_timestamp(s.get('next_run'))
             stale_fixed = bool(due and s['schedule_mode'] == 'fixed_time' and not s.get('remaining_keywords') and
                 not slot_still_open(s,due,now))
@@ -778,7 +822,7 @@ class StorageManager:
     def claim_schedule(self, domain, slot, now=None):
         """Hold an OS lock for the execution lifetime; crashes release it automatically."""
         now = now or datetime.now(UTC)
-        lock = open(os.path.join(self.get_domain_dir(domain), '.schedule-run.lock'), 'a')
+        lock = open(os.path.join(self.get_domain_dir(domain), '.schedule-run.lock'), 'a+')
         try:
             _flock(lock, blocking=False)
         except BlockingIOError:
@@ -789,6 +833,7 @@ class StorageManager:
                 s = normalize_settings(self.get_schedule(domain,now=now))
                 due = parse_timestamp(s.get('next_run'))
                 if not s['enabled'] or s.get('next_run') != slot or not due or due > now or not in_window(s,now):
+                    _funlock(lock)
                     lock.close()
                     return None
                 token = {'id':uuid.uuid4().hex,'lock':lock}
@@ -798,6 +843,7 @@ class StorageManager:
                 self._write_schedule(domain,s)
                 return token
         except BaseException:
+            _funlock(lock)
             lock.close()
             raise
 
@@ -826,6 +872,7 @@ class StorageManager:
                     s['next_run'] = next_window(s,now).isoformat()
                 self._write_schedule(domain,s)
         finally:
+            _funlock(token['lock'])
             token['lock'].close()
 
     def get_all_schedules(self) -> List[Dict[str, Any]]:

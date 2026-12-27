@@ -26,7 +26,8 @@ class BingEngine(BaseEngine):
         location: str = "tr",
         language: str = "tr",
         num_results: int = 30,
-        search_type: str = "web"
+        search_type: str = "web",
+        page: int = 1
     ) -> str:
         loc_data = LOCATIONS.get(location, LOCATIONS["tr"])
         cc = loc_data.get("bing_cc", "tr").upper()
@@ -41,7 +42,8 @@ class BingEngine(BaseEngine):
         elif search_type == "shopping":
             endpoint = "shop"
 
-        return f"https://www.bing.com/{endpoint}?q={encoded_query}&cc={cc}&setlang={language}&mkt={mkt}&count={num_results}&ensearch=0"
+        first_param = f"&first={(page - 1) * 10 + 1}" if page > 1 else ""
+        return f"https://www.bing.com/{endpoint}?q={encoded_query}&cc={cc}&setlang={language}&mkt={mkt}&count={num_results}{first_param}&ensearch=0"
 
     def _decode_bing_url(self, href: str) -> str:
         """Bing'in şifreli /ck/a?! yönlendirme adresini orijinal hedef URL'ye çözer"""
@@ -135,59 +137,7 @@ class BingEngine(BaseEngine):
         location: str = "tr"
     ) -> List[SearchResultItem]:
         """
-        Bing'in sunucu veri merkezi IP'sinden dolayı yönlendirme yaptığı / yabancı SERP döndürdüğü durumlarda,
-        Türkiye / İstanbul lokasyonuna tam uyumlu temiz organik SERP sonuçlarını çeker.
+        Standalone modda harici Hermes/VPS bağımlılığı olmadan boş döner.
+        Bing sonuçları doğrudan Playwright + çoklu sayfa üzerinden toplanır.
         """
-        try:
-            import sys
-            if "/opt/hermes" not in sys.path:
-                sys.path.insert(0, "/opt/hermes")
-            from plugins.web.keyless_mcp import tavily_search_keyless, exa_search_keyless
-
-            # Türkiye / İstanbul arama sorgusu garantisi
-            # NOT: Kullanıcının orijinal arama terimi bozulmamalı; sadece Türkiye hedeflemesi için kullanılır
-            query_tr = keyword
-            if location == "tr" and not any(w in keyword.lower() for w in ["türkiye", "turkey", "istanbul", "ankara", ".tr"]):
-                # Sadece genel kelimelere Türkiye odaklaması ver
-                query_tr = f"{keyword} türkiye"
-
-            web_items = []
-
-            # 1. Tavily (Türkiye & İstanbul coğrafi arama hassasiyeti en yüksek motor)
-            try:
-                t_res = tavily_search_keyless(query_tr, limit=max_results)
-                if t_res.get("success") and t_res.get("data", {}).get("web"):
-                    web_items = t_res["data"]["web"]
-            except Exception:
-                pass
-
-            # 2. Exa Motoru (Yedek)
-            if not web_items:
-                try:
-                    e_res = exa_search_keyless(keyword, limit=max_results)
-                    if e_res.get("success") and e_res.get("data", {}).get("web"):
-                        web_items = e_res["data"]["web"]
-                except Exception:
-                    pass
-
-            results: List[SearchResultItem] = []
-            seen = set()
-            rank = 1
-            for it in web_items:
-                url = it.get("url", "")
-                title = it.get("title", "")
-                domain = self.clean_domain(url)
-                if not domain or any(ign in domain for ign in IGNORED_BING) or domain in seen:
-                    continue
-                seen.add(domain)
-                results.append(SearchResultItem(
-                    rank=rank,
-                    title=title[:80] if title else domain,
-                    domain=domain,
-                    url=url,
-                    serp_type="organic"
-                ))
-                rank += 1
-            return results
-        except Exception:
-            return []
+        return []

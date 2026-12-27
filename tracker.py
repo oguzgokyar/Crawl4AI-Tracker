@@ -50,21 +50,26 @@ class SeoRankTracker:
 
     def _create_browser_config(self) -> BrowserConfig:
         viewport = self.device_config["viewport"]
-        mkt_cookie = f"_EDGE_S=mkt={self.location}-tr;" if self.location == "tr" else f"_EDGE_S=mkt={self.location}-{self.location};"
         headers = {
             "Accept-Language": self.lang_config["accept_language"],
             "Sec-Ch-Ua-Mobile": "?1" if self.device_config["is_mobile"] else "?0",
-            "Cookie": f"SRCHHPGUSR=ADLT=OFF&NRSLT=30; {mkt_cookie}"
         }
 
-        # Sunucu yurt dışında (Frankfurt vb.) olduğu için Türkiye hedeflendiğinde yerel IP başlıklarını ekle
-        if self.location == "tr":
+        # Bing yerel pazar çerezini yalnızca Bing isteklerine ekle
+        if self.engine.name == "bing":
+            mkt_cookie = f"_EDGE_S=mkt={self.location}-tr;" if self.location == "tr" else f"_EDGE_S=mkt={self.location}-{self.location};"
+            headers["Cookie"] = f"SRCHHPGUSR=ADLT=OFF&NRSLT=30; {mkt_cookie}"
+
+        # İsteğe bağlı yerel IP başlığı (yalnızca açıkça istendiğinde ve Google dışında — Google'da CORS kırıyor)
+        if self.location == "tr" and self.engine.name != "google" and os.environ.get("SEO_SPOOF_TR_IP") == "1":
             headers["X-Forwarded-For"] = "176.240.128.1"
             headers["Client-IP"] = "176.240.128.1"
             headers["X-Real-IP"] = "176.240.128.1"
 
-        # Google için persistent profil cookie'lerini inject et
-        if self.engine.name == "google":
+        from .browser_runtime import is_server_mode
+
+        # Sunucu modunda Google için persistent profil cookie'lerini CDP'ye geçir
+        if self.engine.name == "google" and is_server_mode():
             try:
                 from .cookie_reader import get_google_cookie_header
                 cookie_header = get_google_cookie_header()
@@ -73,9 +78,6 @@ class SeoRankTracker:
             except Exception as e:
                 print(f"[Tracker] Cookie okuma hatası: {e}")
 
-        # Google: noVNC masaüstü Chromium servisine (:9223) CDP ile bağlan (yalnızca sunucu modu)
-        from .browser_runtime import is_server_mode
-        if self.engine.name == "google" and is_server_mode():
             from .cdp_browser import ensure_cdp_chrome
             if ensure_cdp_chrome():
                 return BrowserConfig(
@@ -85,7 +87,8 @@ class SeoRankTracker:
                 )
             raise RuntimeError("SEO CDP unavailable; refusing a second browser on persistent profile")
 
-        # Diğer motorlar veya gömülü mod: Crawl4AI'nin kendi Playwright Chromium'u
+        # Gömülü mod veya diğer motorlar: Crawl4AI'nin kendi Playwright Chromium'u
+        # Persistent context kendi çerezlerini doğrudan profilden yüklediği için ekstra Cookie header'ı eklenmez
         if self.engine.name == "google":
             os.makedirs(CHROME_PROFILE_SEO, exist_ok=True)
         use_persistent = (
@@ -105,22 +108,73 @@ class SeoRankTracker:
             text_mode=False
         )
 
+    def _is_google_captcha(self, html_content: str, status_code: int) -> bool:
+        html_lower = (html_content or "").lower()
+        is_blocked_text = (
+            "sistemlerimiz alışılmadık bir trafik algıladı" in html_lower or
+            "our systems have detected unusual traffic" in html_lower or
+            "to continue, please type the characters below" in html_lower or
+            "robot olmadığını kanıtla" in html_lower or
+            "recaptcha__tr.js" in html_lower
+        )
+        is_sorry_page = (
+            len(html_content) < 30000 and (
+                "solvesimplechallenge" in html_lower or
+                '<form action="index"' in html_lower or
+                "recaptcha" in html_lower
+            )
+        )
+        return is_blocked_text or is_sorry_page or status_code in (403, 429) or "robot.png" in html_lower
+
+    async def _try_google_api_pool(self, keyword: str) -> Optional[KeywordRankResult]:
+        """Aktif ve kotası müsait Google Custom Search API anahtarı varsa sıfır CAPTCHA ile tarar."""
+        if self.engine.name != "google" or self.search_type != "web":
+            return None
+        if os.environ.get("SEO_DISABLE_GOOGLE_API_POOL") == "1":
+            return None
+        try:
+            from .db_storage import sqlite_storage
+            if not sqlite_storage.get_next_available_google_key():
+                return None
+            from .google_api_pool import GoogleCustomSearchEngine
+            api_results = await asyncio.to_thread(
+                GoogleCustomSearchEngine.search,
+                keyword=keyword,
+                location=self.location,
+                language=self.language,
+                num_results=self.max_rank,
+            )
+            if not api_results:
+                return None
+            return self.engine.evaluate_target_domain(
+                keyword=keyword,
+                target_domain=self.domain,
+                results=api_results,
+                max_rank=self.max_rank,
+                search_type=self.search_type,
+                html=""
+            )
+        except Exception as exc:
+            print(f"[Tracker] Google API Havuzu kullanılamadı, tarayıcıya düşülüyor: {exc}")
+            return None
+
     async def scan_single_keyword(
         self,
-        crawler: AsyncWebCrawler,
+        crawler: Optional[AsyncWebCrawler],
         keyword: str
     ) -> KeywordRankResult:
-        search_url = self.engine.build_search_url(
-            keyword=keyword,
-            location=self.location,
-            language=self.language,
-            num_results=self.max_rank,
-            search_type=self.search_type
-        )
+        # 1. Google Web aramalarında aktif API havuzu anahtarı varsa önce onu dene
+        api_res = await self._try_google_api_pool(keyword)
+        if api_res is not None:
+            return api_res
+
+        if crawler is None:
+            raise RuntimeError("Tarayıcı oturumu başlatılamadı")
+
+        from .browser_runtime import is_server_mode
 
         # Yandex JavaScript ile sonuçları yüklediği için en az 3.5 sn render beklemesi gerekir
-        delay_sec = 3.5 if self.engine.name == "yandex" else 1.0
-
+        delay_sec = 3.5 if self.engine.name == "yandex" else 1.5
         run_config = CrawlerRunConfig(
             cache_mode=CacheMode.BYPASS,
             verbose=False,
@@ -128,102 +182,135 @@ class SeoRankTracker:
             magic=True
         )
 
-        crawl_result = await crawler.arun(url=search_url, config=run_config)
-        html_content = crawl_result.html or ""
-        status_code = getattr(crawl_result, "status_code", 200) or 200
+        # Sayfalama: hedef limit (ör. 30) için en fazla 4 sayfa (sayfa başı ~8-10 sonuç)
+        max_pages = 1 if self.search_type != "web" else min(max(1, (self.max_rank + 9) // 10), 4)
+        combined_results = []
+        seen_domains = set()
+        first_page_html = ""
+        any_crawl_success = False
 
-        # YALNIZCA GERÇEK CAPTCHA BULMACASI ÇIKTIYSA DURAKLAT VE BİLDİR
-        if self.engine.name == "google":
-            # Google normal sonuç sayfalarında da dahili JS içinde "/sorry/index" geçebilir.
-            # Gerçek bir engellemede sayfa boyutu küçüktür (< 30KB) ve doğrudan sorry URL'ine yönlenir ya da bilinen bot blokaj metinlerini içerir.
-            html_lower = html_content.lower()
-            is_blocked_text = (
-                "sistemlerimiz alışılmadık bir trafik algıladı" in html_lower or
-                "our systems have detected unusual traffic" in html_lower or
-                "to continue, please type the characters below" in html_lower or
-                "robot olmadığını kanıtla" in html_lower or
-                "recaptcha__tr.js" in html_lower
-            )
-            is_sorry_page = (
-                len(html_content) < 30000 and (
-                    "solvesimplechallenge" in html_lower or
-                    "<form action=\"index\"" in html_lower or
-                    "recaptcha" in html_lower
+        for page_num in range(1, max_pages + 1):
+            try:
+                search_url = self.engine.build_search_url(
+                    keyword=keyword,
+                    location=self.location,
+                    language=self.language,
+                    num_results=self.max_rank,
+                    search_type=self.search_type,
+                    page=page_num
                 )
-            )
-            is_real_captcha = is_blocked_text or is_sorry_page or status_code in (403, 429) or "robot.png" in html_lower
-            if is_real_captcha:
+            except TypeError:
+                if page_num > 1:
+                    break
+                search_url = self.engine.build_search_url(
+                    keyword=keyword,
+                    location=self.location,
+                    language=self.language,
+                    num_results=self.max_rank,
+                    search_type=self.search_type
+                )
+
+            crawl_result = await crawler.arun(url=search_url, config=run_config)
+            html_content = crawl_result.html or ""
+            status_code = getattr(crawl_result, "status_code", 200) or 200
+
+            # Google'dan küçük ama CAPTCHA olmayan JS-retry/boş kabuk yanıtı gelirse 1 kez daha dene
+            if (
+                self.engine.name == "google"
+                and page_num == 1
+                and crawl_result.success
+                and len(html_content) < 25000
+                and not self._is_google_captcha(html_content, status_code)
+            ):
+                await asyncio.sleep(2.0)
+                crawl_result = await crawler.arun(url=search_url, config=run_config)
+                html_content = crawl_result.html or ""
+                status_code = getattr(crawl_result, "status_code", 200) or 200
+
+            # YALNIZCA GERÇEK CAPTCHA BULMACASI ÇIKTIYSA DURAKLAT VE BİLDİR
+            if self.engine.name == "google" and self._is_google_captcha(html_content, status_code):
                 from .google_session import GoogleSessionChecker
                 from .captcha_notifier import send_captcha_alert
-                import subprocess
                 GoogleSessionChecker().mark_blocked(f"captcha_during_scan:{keyword}")
                 send_captcha_alert(keyword=keyword, engine="Google")
-                # Fail fast; user explicitly opens the isolated manual session.
                 self.captcha_blocked = True
                 self.blocked_keyword = keyword
+                captcha_msg = (
+                    "⛔ Google CAPTCHA engeli — noVNC ile çözün"
+                    if is_server_mode()
+                    else "⛔ Google CAPTCHA engeli — yerel tarayıcıda doğrulayın veya Google API Havuzu kullanın"
+                )
                 return KeywordRankResult(
                     keyword=keyword,
                     engine=self.engine.name,
                     found=False,
                     rank=None,
                     url=None,
-                    title="⛔ Google CAPTCHA engeli — noVNC ile çözün",
+                    title=captcha_msg,
                     top_competitors=[],
                     total_results_checked=0,
                     search_type=self.search_type
                 )
 
-        if not crawl_result.success:
-            # Hata durumunda boş sonuç dön
-            return KeywordRankResult(
+            if not crawl_result.success:
+                if page_num == 1:
+                    return KeywordRankResult(
+                        keyword=keyword,
+                        engine=self.engine.name,
+                        found=False,
+                        rank=None,
+                        url=None,
+                        title=None,
+                        top_competitors=[],
+                        total_results_checked=0,
+                        search_type=self.search_type
+                    )
+                break
+
+            any_crawl_success = True
+            if page_num == 1:
+                first_page_html = html_content
+
+            page_parsed = self.engine.parse_results(html_content, crawl_result, search_type=self.search_type)
+            added_this_page = 0
+            for item in page_parsed:
+                dom_key = item.domain.lower()
+                if dom_key in seen_domains:
+                    continue
+                seen_domains.add(dom_key)
+                item.rank = len(combined_results) + 1
+                combined_results.append(item)
+                added_this_page += 1
+
+            # Hedef domain bulunduysa veya yeterli sonuca ulaşıldıysa ya da sayfada yeni sonuç yoksa dur
+            target_found = any(self.engine.domains_match(r.domain, self.domain) for r in combined_results)
+            if target_found and len(combined_results) >= 5:
+                break
+            if len(combined_results) >= self.max_rank:
+                break
+            if added_this_page == 0:
+                break
+
+            if page_num < max_pages:
+                await asyncio.sleep(random.uniform(1.5, 2.5))
+
+        # Sonuçlar boşsa varsa motor fallback mekanizmasını dene
+        if not combined_results and any_crawl_success and hasattr(self.engine, "fetch_fallback_results") and self.search_type == "web":
+            fb = self.engine.fetch_fallback_results(
                 keyword=keyword,
-                engine=self.engine.name,
-                found=False,
-                rank=None,
-                url=None,
-                title=None,
-                top_competitors=[],
-                total_results_checked=0,
-                search_type=self.search_type
+                max_results=self.max_rank,
+                location=self.location
             )
-
-        parsed_results = self.engine.parse_results(html_content, crawl_result, search_type=self.search_type)
-
-        # Sonuçlar yabancı/boş veya şüpheli ise fallback mekanizmasına geç
-        if hasattr(self.engine, "fetch_fallback_results") and self.search_type == "web":
-            # Eğer hiç sonuç çıkmadıysa ya da Bing/Google alakasız yabancı indeks döndüyse
-            needs_fallback = False
-            if not parsed_results:
-                needs_fallback = True
-            elif self.engine.name == "bing":
-                # Alakasız genel sorgu saptırması (Kosova, Starbucks, Démineur, Çince vb.)
-                # veya aranan Türkçe sektör kelimesi (pergola, tente, cam, balkon vb.) sonuçlarda hiç yoksa
-                kw_tokens = [w.lower() for w in keyword.split() if len(w) > 3]
-                found_kw = False
-                for r in parsed_results:
-                    t_str = (r.title + " " + r.url).lower()
-                    if any(t in t_str for t in kw_tokens):
-                        found_kw = True
-                        break
-                if not found_kw:
-                    needs_fallback = True
-
-            if needs_fallback:
-                fb = self.engine.fetch_fallback_results(
-                    keyword=keyword,
-                    max_results=self.max_rank,
-                    location=self.location
-                )
-                if fb:
-                    parsed_results = fb
+            if fb:
+                combined_results = fb
 
         return self.engine.evaluate_target_domain(
             keyword=keyword,
             target_domain=self.domain,
-            results=parsed_results,
+            results=combined_results,
             max_rank=self.max_rank,
             search_type=self.search_type,
-            html=html_content
+            html=first_page_html
         )
 
     async def run_scan(self, on_progress=None, should_stop=None, job_id=None, on_acquired=None):
@@ -335,17 +422,31 @@ class SeoRankTracker:
                 return blocked_results
         # ──────────────────────────────────────────────────────────────────
 
-        browser_config = await asyncio.to_thread(self._create_browser_config)
         all_results: List[KeywordRankResult] = []
         total = len(self.keywords)
+        crawler_cm: Optional[AsyncWebCrawler] = None
+        crawler: Optional[AsyncWebCrawler] = None
 
-        async with AsyncWebCrawler(config=browser_config) as crawler:
+        async def _get_crawler() -> AsyncWebCrawler:
+            nonlocal crawler_cm, crawler
+            if crawler is None:
+                browser_config = await asyncio.to_thread(self._create_browser_config)
+                crawler_cm = AsyncWebCrawler(config=browser_config)
+                crawler = await crawler_cm.__aenter__()
+            return crawler
+
+        try:
             for idx, kw in enumerate(self.keywords, 1):
                 if should_stop and should_stop():
                     break
 
                 try:
-                    result = await self.scan_single_keyword(crawler, kw)
+                    api_res = await self._try_google_api_pool(kw)
+                    if api_res is not None:
+                        result = api_res
+                    else:
+                        active_crawler = await _get_crawler()
+                        result = await self.scan_single_keyword(active_crawler, kw)
                 except Exception as e:
                     # Beklenmeyen bir istisna durumunda akışı kırmadan hata kaydet
                     result = KeywordRankResult(
@@ -381,5 +482,11 @@ class SeoRankTracker:
                     else:
                         delay = self.delay_seconds + random.uniform(0.5, 1.5)
                     await asyncio.sleep(delay)
+        finally:
+            if crawler_cm is not None:
+                try:
+                    await crawler_cm.__aexit__(None, None, None)
+                except Exception:
+                    pass
 
         return all_results

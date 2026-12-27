@@ -41,7 +41,8 @@ class GoogleEngine(BaseEngine):
         location: str = "tr",
         language: str = "tr",
         num_results: int = 30,
-        search_type: str = "web"
+        search_type: str = "web",
+        page: int = 1
     ) -> str:
         loc_data = LOCATIONS.get(location, LOCATIONS["tr"])
         gl = loc_data.get("google_gl", "tr")
@@ -56,6 +57,8 @@ class GoogleEngine(BaseEngine):
         elif search_type == "shopping":
             tbm_param = "&tbm=shop"
 
+        start_param = f"&start={(page - 1) * 10}" if page > 1 else ""
+
         # Türkiye için yerel google.com.tr alan adı kullanılır (bot filtrelerine takılan cr/uule/pws yükü kaldırılır)
         if location == "tr":
             return (
@@ -64,6 +67,7 @@ class GoogleEngine(BaseEngine):
                 f"&hl={language}"
                 f"&gl=tr"
                 f"&num={num_results}"
+                f"{start_param}"
                 f"{tbm_param}"
             )
 
@@ -74,6 +78,7 @@ class GoogleEngine(BaseEngine):
             f"&hl={language}"
             f"&gl={gl}"
             f"&num={num_results}"
+            f"{start_param}"
             f"{tbm_param}"
         )
 
@@ -87,8 +92,16 @@ class GoogleEngine(BaseEngine):
         results: List[SearchResultItem] = []
         rank = 1
 
-        # Bot doğrulaması (CAPTCHA/Challenge) kontrolü
-        if "solveSimpleChallenge" in html or "recaptcha" in html.lower() or "unusual traffic" in html.lower() or "sıra dışı bir trafik" in html:
+        # Bot doğrulaması (CAPTCHA/Challenge) kontrolü — büyük organik SERP sayfalarını yanlışlıkla eleme
+        html_lower = html.lower()
+        has_organic_dom = bool(soup.select_one("div.tF2Cxc, div.yuRUbf, div#rso h3"))
+        if not has_organic_dom and (
+            "solvesimplechallenge" in html_lower
+            or "unusual traffic" in html_lower
+            or "sıra dışı bir trafik" in html_lower
+            or "alışılmadık bir trafik" in html_lower
+            or (len(html) < 40000 and "recaptcha" in html_lower)
+        ):
             return []
 
         # 1. Görseller Arama Modu
@@ -245,7 +258,7 @@ class GoogleEngine(BaseEngine):
     ) -> List[SearchResultItem]:
         """
         CAPTCHA/bot koruması tetiklendiğinde boş döner.
-        Çözüm: noVNC üzerinden manuel CAPTCHA çözümü + persistent Chrome profili.
+        Çözüm: Google Custom Search API Havuzu veya manuel CAPTCHA çözümü.
         """
-        print(f"[Google] CAPTCHA tespit edildi — '{keyword}' için sonuç alınamadı. noVNC ile manuel çözüm gerekli.")
+        print(f"[Google] CAPTCHA/boş yanıt — '{keyword}' için sonuç alınamadı.")
         return []

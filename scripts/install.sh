@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Crawl4AI Tracker - one-shot installer (Linux / macOS).
 #
-#   git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker
-#   cd seo_rank_tracker && ./scripts/install.sh
+#   git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git
+#   cd Crawl4AI-Tracker && ./scripts/install.sh
 #
 # Installs: Python venv, requirements (Crawl4AI + Playwright), Playwright's
 # Chromium build, Crawl4AI post-install setup, then runs the health check.
@@ -24,12 +24,6 @@ while [[ $# -gt 0 ]]; do
     *) echo "Bilinmeyen seçenek: $1" >&2; exit 2 ;;
   esac
 done
-
-if [[ "$(basename "$PROJECT_DIR")" != "seo_rank_tracker" ]]; then
-  echo "❌ Klasör adı 'seo_rank_tracker' olmalı (Python paket adı)." >&2
-  echo "   git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker" >&2
-  exit 1
-fi
 
 "$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
   || { echo "❌ Python 3.10+ gerekli." >&2; exit 1; }
@@ -64,8 +58,7 @@ echo "▶ Crawl4AI kurulum sonrası ayarlar"
 "$VENV/bin/crawl4ai-setup" || echo "⚠️  crawl4ai-setup uyarı verdi; aşağıdaki doctor sonucu belirleyicidir."
 
 echo "▶ Sağlık kontrolü"
-cd "$PARENT_DIR"
-"$PY" -m seo_rank_tracker.doctor
+"$PY" "$PROJECT_DIR/doctor.py"
 
 cat <<EOF
 

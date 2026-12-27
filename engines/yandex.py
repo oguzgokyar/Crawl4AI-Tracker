@@ -21,18 +21,20 @@ class YandexEngine(BaseEngine):
         location: str = "tr",
         language: str = "tr",
         num_results: int = 30,
-        search_type: str = "web"
+        search_type: str = "web",
+        page: int = 1
     ) -> str:
         loc_data = LOCATIONS.get(location, LOCATIONS["tr"])
         lr = loc_data.get("yandex_lr", "11508")
         encoded_query = urllib.parse.quote(keyword)
+        page_param = f"&p={page - 1}" if page > 1 else ""
 
         if search_type == "images":
-            return f"https://yandex.com.tr/gorsel/search?text={encoded_query}&lr={lr}"
+            return f"https://yandex.com.tr/gorsel/search?text={encoded_query}&lr={lr}{page_param}"
         elif search_type == "videos":
-            return f"https://yandex.com.tr/video/search?text={encoded_query}&lr={lr}"
+            return f"https://yandex.com.tr/video/search?text={encoded_query}&lr={lr}{page_param}"
 
-        return f"https://yandex.com.tr/search/?text={encoded_query}&lr={lr}"
+        return f"https://yandex.com.tr/search/?text={encoded_query}&lr={lr}{page_param}"
 
     def parse_results(
         self,

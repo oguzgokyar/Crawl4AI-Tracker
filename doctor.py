@@ -72,12 +72,39 @@ def _check_crawl():
     return ok
 
 
+def _ensure_package_alias():
+    import importlib.util
+    this_dir = os.path.dirname(os.path.abspath(__file__))
+    parent_dir = os.path.dirname(this_dir)
+    if parent_dir not in sys.path:
+        sys.path.insert(0, parent_dir)
+    if "seo_rank_tracker" not in sys.modules:
+        init_file = os.path.join(this_dir, "__init__.py")
+        if os.path.isfile(init_file):
+            spec = importlib.util.spec_from_file_location(
+                "seo_rank_tracker",
+                init_file,
+                submodule_search_locations=[this_dir],
+            )
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules["seo_rank_tracker"] = mod
+                spec.loader.exec_module(mod)
+
+
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     parser = argparse.ArgumentParser(description="Crawl4AI/Playwright kurulum kontrolü")
     parser.add_argument("--quick", action="store_true", help="Gerçek tarama yapmadan yalnızca paket ve Chromium kontrolü")
     args = parser.parse_args(argv)
 
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    _ensure_package_alias()
     from seo_rank_tracker.browser_runtime import MODE, SEO
     print(f"{OK} Python {sys.version.split()[0]}")
     print(f"{OK} Tarayıcı modu: {MODE} (profil: {SEO.profile})")

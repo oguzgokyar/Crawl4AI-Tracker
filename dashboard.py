@@ -11,12 +11,28 @@ import os
 import sys
 import json
 import asyncio
+import importlib.util
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, List, Optional
 from aiohttp import web, WSMsgType
 
-# Paketin üst dizinini (ör. /opt/data veya clone'un üst klasörü) Python path'ine ekle
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Klasör adından bağımsız (seo_rank_tracker, Crawl4AI-Tracker, Vitrin vb.) paket yükleme
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_PARENT_DIR = os.path.dirname(_THIS_DIR)
+if _PARENT_DIR not in sys.path:
+    sys.path.insert(0, _PARENT_DIR)
+if "seo_rank_tracker" not in sys.modules:
+    _init_file = os.path.join(_THIS_DIR, "__init__.py")
+    if os.path.isfile(_init_file):
+        _spec = importlib.util.spec_from_file_location(
+            "seo_rank_tracker",
+            _init_file,
+            submodule_search_locations=[_THIS_DIR],
+        )
+        if _spec and _spec.loader:
+            _mod = importlib.util.module_from_spec(_spec)
+            sys.modules["seo_rank_tracker"] = _mod
+            _spec.loader.exec_module(_mod)
 
 from seo_rank_tracker.config import DEVICE_PROFILES, LOCATIONS, LANGUAGES, DEFAULT_MAX_RESULTS, DEFAULT_DELAY_SECONDS
 from seo_rank_tracker.engines import AVAILABLE_ENGINES, get_engine
@@ -24,20 +40,8 @@ from seo_rank_tracker.storage import StorageManager
 from seo_rank_tracker.scheduling import UTC, in_window
 from seo_rank_tracker.tracker import SeoRankTracker
 from seo_rank_tracker.db_storage import sqlite_storage
+from seo_rank_tracker.browser_runtime import MODE as BROWSER_MODE, SEO as _SEO_RUNTIME, is_server_mode
 
-# Modular sub-routers
-from seo_rank_tracker.proxies_and_tools import (
-    setup_proxies_and_tools,
-    ensure_filebrowser,
-    ensure_growth_agent,
-    get_disk_html_content,
-    filebrowser_proxy_handler,
-    instagram_growth_proxy_handler,
-    social_scraper_proxy_handler,
-    disk_page_handler,
-    disk_overview_handler,
-    disk_scan_handler,
-)
 from seo_rank_tracker.indexnow_backlinks import (
     setup_indexnow_backlinks,
     indexnow_get_key_handler,
@@ -56,25 +60,20 @@ from seo_rank_tracker.indexnow_backlinks import (
     backlink_delete_submission_handler,
     backlink_screenshot_handler,
 )
-from seo_rank_tracker.host_bridges import (
-    setup_host_bridges,
-    vnc_websocket_bridge_handler,
-    google_captcha_status_handler,
-    google_captcha_resolve_handler,
-    google_captcha_launch_handler,
-    canva_browser_launch_handler,
-    canva_export_bridge_handler,
-    canva_export_video_bridge_handler,
-    google_vids_browser_accounts_handler,
-    google_vids_run_bridge_handler,
-    tiktok_browser_session_bridge_handler,
-    tiktok_browser_upload_bridge_handler,
-    system_resource_cleanup_handler,
-    sinematik_studio_handler,
-    novnc_service_handler,
-    internal_tts_handler,
-)
 from seo_rank_tracker.vault_discovery_routes import STORAGE_KEY, setup_vault_and_discovery
+
+
+def _legacy_host_bridges_enabled() -> bool:
+    return (os.environ.get("SEO_ENABLE_LEGACY_HOST_BRIDGES") or "").strip().lower() in ("1", "true", "yes")
+
+
+def _scheduler_enabled() -> bool:
+    raw = (os.environ.get("SEO_ENABLE_SCHEDULER") or "1").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def _configured_novnc_url() -> str:
+    return (os.environ.get("SEO_NOVNC_URL") or "").strip()
 
 storage = StorageManager()
 
@@ -545,13 +544,16 @@ async def execute_scan_background(domain, engines, devices, location, language, 
                 current_scan_status["is_scanning"] = False
                 current_scan_status["paused_for_captcha"] = True
                 current_scan_status["blocked_keyword"] = tracker.blocked_keyword
-                current_scan_status["novnc_url"] = "http://43.131.47.253:8080/novnc/vnc_auto.html?path=novnc/websockify%3Fservice%3Dseo"
+                novnc_url = _configured_novnc_url() if is_server_mode() else ""
+                current_scan_status["novnc_url"] = novnc_url
+                current_scan_status["browser_mode"] = BROWSER_MODE
                 current_scan_status["phase_title"] = f"⛔ CAPTCHA Engeli: '{tracker.blocked_keyword}'"
 
                 await broadcast_ws({
                     "type": "captcha_paused",
                     "keyword": tracker.blocked_keyword,
-                    "novnc_url": current_scan_status["novnc_url"],
+                    "novnc_url": novnc_url,
+                    "browser_mode": BROWSER_MODE,
                     "remaining_count": len(remaining_kws),
                     "status": current_scan_status
                 })
@@ -693,38 +695,146 @@ async def scheduler_tick(now=None):
         except Exception as e:
             print(f'[Scheduler Error] {domain}: {e}')
 
-async def scheduler_worker(app):
-    print("⏰ [Scheduler] Arka plan zamanlayıcı servisi devre dışı bırakıldı (otomatik taramalar kapalı).")
-    return
+async def system_info_handler(request):
+    return web.json_response({
+        "browser_mode": BROWSER_MODE,
+        "scheduler_active": _scheduler_enabled(),
+        "legacy_host_bridges_enabled": _legacy_host_bridges_enabled(),
+        "novnc_url": _configured_novnc_url() if is_server_mode() else "",
+    })
 
-async def service_watchdog_loop():
+
+async def standalone_google_captcha_status_handler(request):
+    from seo_rank_tracker.google_session import GoogleSessionChecker
+    checker = GoogleSessionChecker()
+    st = checker._state
+    return web.json_response({
+        "blocked": st.get("blocked", False),
+        "last_error": st.get("last_error"),
+        "blocked_at": st.get("blocked_at"),
+        "resolved_at": st.get("resolved_at"),
+        "last_check": st.get("last_check"),
+        "browser_mode": BROWSER_MODE,
+        "novnc_url": _configured_novnc_url() if is_server_mode() else "",
+    })
+
+
+async def standalone_google_captcha_resolve_handler(request):
+    from seo_rank_tracker.google_session import GoogleSessionChecker
+    from seo_rank_tracker.captcha_notifier import send_resolved_alert
+    if not await GoogleSessionChecker().is_healthy(force_check=True):
+        return web.json_response(
+            {"success": False, "error": "Google oturumu hâlâ engelli veya doğrulanamadı."},
+            status=409,
+        )
+    send_resolved_alert()
+    return web.json_response({"success": True, "message": "Google oturumu sağlıklı olarak işaretlendi."})
+
+
+def _launch_local_captcha_browser(url: str = "https://www.google.com/search?q=seo") -> bool:
+    """Embedded/yerel masaüstü kurulumda persistent SEO profiliyle görünür Chromium açar."""
+    import subprocess
+    os.makedirs(_SEO_RUNTIME.profile, exist_ok=True)
+    code = (
+        "import asyncio\n"
+        "from playwright.async_api import async_playwright\n"
+        "async def _run():\n"
+        "    async with async_playwright() as p:\n"
+        f"        ctx = await p.chromium.launch_persistent_context({_SEO_RUNTIME.profile!r}, headless=False)\n"
+        "        page = ctx.pages[0] if ctx.pages else await ctx.new_page()\n"
+        f"        await page.goto({url!r})\n"
+        "        try:\n"
+        "            await page.wait_for_event('close', timeout=300000)\n"
+        "        except Exception:\n"
+        "            pass\n"
+        "        await ctx.close()\n"
+        "asyncio.run(_run())\n"
+    )
+    subprocess.Popen([sys.executable, "-c", code])
+    return True
+
+
+async def standalone_google_captcha_launch_handler(request):
+    if is_server_mode():
+        from seo_rank_tracker.cdp_browser import ensure_cdp_chrome
+        try:
+            ok = await asyncio.to_thread(ensure_cdp_chrome, "https://www.google.com", True)
+            if not ok:
+                return web.json_response(
+                    {"success": False, "error": "SEO CDP tarayıcısı başlatılamadı."},
+                    status=503,
+                )
+            return web.json_response({
+                "success": True,
+                "mode": "server",
+                "message": "Sunucu SEO tarayıcısı hazır.",
+                "novnc_url": _configured_novnc_url(),
+            })
+        except Exception as exc:
+            return web.json_response({"success": False, "error": str(exc)}, status=503)
+
+    # Embedded / yerel mod: görünür yerel Chromium penceresi aç (GUI yoksa açık hata dön)
+    if os.name != "nt" and sys.platform != "darwin" and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        return web.json_response({
+            "success": False,
+            "mode": "embedded",
+            "error": "Headless VPS ortamında grafik ekran (DISPLAY) yok. Sıfır CAPTCHA için Ayarlar → Google Custom Search API Havuzu veya alternatif motor (DuckDuckGo/Yandex) kullanın.",
+        }, status=400)
+
+    try:
+        await asyncio.to_thread(_launch_local_captcha_browser)
+        return web.json_response({
+            "success": True,
+            "mode": "embedded",
+            "message": "Yerel Chromium doğrulama penceresi açıldı. CAPTCHA'yı çözüp tarayıcıyı kapattıktan sonra 'Çözdüm, Taramayı Devam Ettir' butonuna tıklayın.",
+        })
+    except Exception as exc:
+        return web.json_response({"success": False, "error": f"Yerel tarayıcı açılamadı: {exc}"}, status=500)
+
+
+async def scheduler_worker(app):
+    if not _scheduler_enabled():
+        print("⏰ [Scheduler] SEO_ENABLE_SCHEDULER=0 nedeniyle zamanlayıcı kapalı.")
+        return
+    print("⏰ [Scheduler] Arka plan zamanlayıcı aktif (kontrol aralığı: 60 sn).")
     while True:
         try:
-            ensure_filebrowser()
-            ensure_growth_agent()
+            await scheduler_tick()
+        except asyncio.CancelledError:
+            break
         except Exception as e:
-            print(f"[ServiceWatchdog] Error: {e}")
-        await asyncio.sleep(25)
+            print(f"[Scheduler Worker Error] {e}")
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            break
 
 async def start_background_tasks(app):
-    ensure_filebrowser()
-    ensure_growth_agent()
-    app["watchdog_task"] = asyncio.create_task(service_watchdog_loop())
-    # Otomatik taramalar devre dışı - scheduler_task başlatılmıyor
+    if _scheduler_enabled():
+        app["scheduler_task"] = asyncio.create_task(scheduler_worker(app))
+    if _legacy_host_bridges_enabled():
+        from seo_rank_tracker.proxies_and_tools import ensure_filebrowser, ensure_growth_agent
+        ensure_filebrowser()
+        ensure_growth_agent()
+        async def _legacy_watchdog():
+            while True:
+                try:
+                    ensure_filebrowser()
+                    ensure_growth_agent()
+                except Exception as e:
+                    print(f"[ServiceWatchdog] Error: {e}")
+                await asyncio.sleep(25)
+        app["watchdog_task"] = asyncio.create_task(_legacy_watchdog())
 
 async def cleanup_background_tasks(app):
-    if "watchdog_task" in app:
-        app["watchdog_task"].cancel()
-        try:
-            await app["watchdog_task"]
-        except asyncio.CancelledError:
-            pass
-    if "scheduler_task" in app:
-        app["scheduler_task"].cancel()
-        try:
-            await app["scheduler_task"]
-        except asyncio.CancelledError:
-            pass
+    for key in ("watchdog_task", "scheduler_task"):
+        task = app.get(key)
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 # ── App Factory & Entrypoint ─────────────────────────────────────────────────
 
@@ -735,6 +845,7 @@ def create_app():
     # 1. Core SEO Routes
     app.router.add_get("/", index_handler)
     app.router.add_get("/ws/scan", websocket_handler)
+    app.router.add_get("/api/system/info", system_info_handler)
     app.router.add_get("/api/domains", list_domains_handler)
     app.router.add_post("/api/projects", create_project_handler)
     app.router.add_delete("/api/projects/{domain}", delete_project_handler)
@@ -757,17 +868,22 @@ def create_app():
     app.router.add_post("/api/scan", scan_handler)
     app.router.add_post("/api/google/captcha-resolve-and-resume", google_captcha_resolve_and_resume_handler)
 
-    # 2. Reverse Proxies & Tools
-    setup_proxies_and_tools(app)
-
-    # 3. IndexNow & Backlinks
+    # 2. IndexNow & Backlinks
     setup_indexnow_backlinks(app)
 
-    # 4. Host IPC Bridges (Google Vids, Canva, TikTok, TTS, Studio, noVNC)
-    setup_host_bridges(app)
-
-    # 5. Vault & Multi-Source Keyword Discovery
+    # 3. Vault & Multi-Source Keyword Discovery
     setup_vault_and_discovery(app)
+
+    # 4. Standalone Google CAPTCHA Routes (veya opsiyonel eski sunucu köprüleri)
+    if _legacy_host_bridges_enabled():
+        from seo_rank_tracker.proxies_and_tools import setup_proxies_and_tools
+        from seo_rank_tracker.host_bridges import setup_host_bridges
+        setup_proxies_and_tools(app)
+        setup_host_bridges(app)
+    else:
+        app.router.add_get("/api/google/captcha-status", standalone_google_captcha_status_handler)
+        app.router.add_post("/api/google/captcha-resolve", standalone_google_captcha_resolve_handler)
+        app.router.add_post("/api/google/captcha-launch", standalone_google_captcha_launch_handler)
 
     app.on_startup.append(start_background_tasks)
     app.on_cleanup.append(cleanup_background_tasks)

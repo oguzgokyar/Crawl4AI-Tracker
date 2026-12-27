@@ -6,9 +6,9 @@ from typing import List, Dict, Any, Optional
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = (
-    "/opt/data/seo_rank_tracker/seo_tracker.db"
-    if os.path.isdir("/opt/data/seo_rank_tracker")
-    else os.path.join(_BASE_DIR, "seo_tracker.db")
+    os.environ.get("SEO_DB_PATH")
+    or (os.path.join(os.environ["SEO_DATA_DIR"], "seo_tracker.db") if os.environ.get("SEO_DATA_DIR") else "")
+    or os.path.join(_BASE_DIR, "seo_tracker.db")
 )
 
 class _ClosingConnection(sqlite3.Connection):

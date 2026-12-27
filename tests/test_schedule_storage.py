@@ -14,11 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 def load_storage():
     path = Path(__file__).resolve().parents[1] / 'storage.py'
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding='utf-8'))
     tree.body = [n for n in tree.body if not isinstance(n, ast.ImportFrom) or n.level == 0]
-    namespace = {'DEFAULT_MAX_RESULTS':30, 'KeywordRankResult':object}
+    dummy_db = type('DummySqlite', (), {'get_keywords': staticmethod(lambda d: [])})()
+    namespace = {'__file__': str(path), 'DEFAULT_MAX_RESULTS': 30, 'KeywordRankResult': object, 'sqlite_storage': dummy_db}
     from seo_rank_tracker import scheduling
-    namespace.update({k:getattr(scheduling,k) for k in dir(scheduling) if not k.startswith('__')})
+    namespace.update({k: getattr(scheduling, k) for k in dir(scheduling) if not k.startswith('__')})
     exec(compile(tree, str(path), 'exec'), namespace)
     return namespace['StorageManager']
 

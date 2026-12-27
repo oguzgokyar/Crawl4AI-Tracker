@@ -7,10 +7,26 @@ import sys
 import os
 import argparse
 import asyncio
+import importlib.util
 from typing import List
 
-# Proje ana dizinini (paketin üst klasörü) Python path'ine ekle
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Klasör adından bağımsız paket yükleme (seo_rank_tracker, Crawl4AI-Tracker, Vitrin vb.)
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_PARENT_DIR = os.path.dirname(_THIS_DIR)
+if _PARENT_DIR not in sys.path:
+    sys.path.insert(0, _PARENT_DIR)
+if "seo_rank_tracker" not in sys.modules:
+    _init_file = os.path.join(_THIS_DIR, "__init__.py")
+    if os.path.isfile(_init_file):
+        _spec = importlib.util.spec_from_file_location(
+            "seo_rank_tracker",
+            _init_file,
+            submodule_search_locations=[_THIS_DIR],
+        )
+        if _spec and _spec.loader:
+            _mod = importlib.util.module_from_spec(_spec)
+            sys.modules["seo_rank_tracker"] = _mod
+            _spec.loader.exec_module(_mod)
 
 from rich.console import Console
 from rich.table import Table

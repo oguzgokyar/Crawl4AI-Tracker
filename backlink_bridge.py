@@ -11,7 +11,9 @@ import subprocess
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
-BACKLINK_PILOT_DIR = "/opt/data/backlink-pilot"
+from .browser_runtime import DATA_DIR
+
+BACKLINK_PILOT_DIR = os.environ.get("BACKLINK_PILOT_DIR") or os.path.join(DATA_DIR, "backlink-pilot")
 TARGETS_YAML_PATH = os.path.join(BACKLINK_PILOT_DIR, "targets.yaml")
 CONFIG_YAML_PATH = os.path.join(BACKLINK_PILOT_DIR, "config.yaml")
 SCREENSHOTS_DIR = os.path.join(BACKLINK_PILOT_DIR, "screenshots")
@@ -68,7 +70,7 @@ def write_product_config(profile: Dict[str, Any]) -> str:
             "slow_mo": 100,
             "timeout": 35000,
             "screenshot_dir": SCREENSHOTS_DIR,
-            "executablePath": "/opt/hermes/.playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
+            **({"executablePath": os.environ["BACKLINK_CHROME_PATH"]} if os.environ.get("BACKLINK_CHROME_PATH") else {}),
         },
         "utm": {
             "enabled": False,
@@ -88,13 +90,26 @@ def write_product_config(profile: Dict[str, Any]) -> str:
 
 def execute_single_submission(domain: str, target_name: str, target_url: str, profile: Dict[str, Any]) -> Dict[str, Any]:
     """Node.js backlink-pilot CLI'sini senkron çalıştırıp form gönderir."""
+    if not os.path.isdir(BACKLINK_PILOT_DIR) or not os.path.isfile(os.path.join(BACKLINK_PILOT_DIR, "src", "cli.js")):
+        return {
+            "domain": domain,
+            "site_name": target_name,
+            "target_url": target_url,
+            "status": "failed",
+            "status_text": "Backlink Pilot aracı kurulu değil (BACKLINK_PILOT_DIR yapılandırılmadı)",
+            "screenshot_path": None,
+            "response_notes": f"Bulunamadı: {BACKLINK_PILOT_DIR}",
+            "exit_code": 1
+        }
+
     # 1. Config'i yaz
     write_product_config(profile)
 
     # 2. Komut hazırla
     cmd = ["node", "src/cli.js", "submit", target_url, "--engine", "playwright"]
     env = dict(os.environ)
-    env["AGENT_BROWSER_EXECUTABLE_PATH"] = "/opt/hermes/.playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
+    if os.environ.get("BACKLINK_CHROME_PATH"):
+        env["AGENT_BROWSER_EXECUTABLE_PATH"] = os.environ["BACKLINK_CHROME_PATH"]
 
     start_time = datetime.now()
     try:

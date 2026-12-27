@@ -7,14 +7,16 @@ Playwright persistent context API kullanır — şifre çözme gerekmez.
 
 import os
 import json
+import time
 import asyncio
 import tempfile
 from typing import Dict
 
-from .browser_runtime import SEO as _SEO_RUNTIME
+from .browser_runtime import DATA_DIR as _DATA_DIR, SEO as _SEO_RUNTIME
 
 PROFILE_DIR = _SEO_RUNTIME.profile
-CACHE_FILE = "/tmp/google_cookies.json"
+CACHE_FILE = os.path.join(_DATA_DIR, "google_cookies.json")
+CACHE_TTL_SECONDS = 3600
 IMPORTANT_COOKIES = [
     "__Secure-ENID", "AEC", "NID", "SOCS",
     "SID", "HSID", "SSID", "__Secure-1PSID", "__Secure-3PSID",
@@ -50,10 +52,12 @@ def _export_cookies_sync() -> list:
     # Eğer cache dosyası varsa ve son 1 saat içinde güncellendiyse doğrudan onu kullan
     if os.path.exists(CACHE_FILE):
         try:
-            with open(CACHE_FILE) as f:
-                cached = json.load(f)
-            if cached and len(cached) > 0:
-                return cached
+            age = time.time() - os.path.getmtime(CACHE_FILE)
+            if age < CACHE_TTL_SECONDS:
+                with open(CACHE_FILE, "r", encoding="utf-8") as f:
+                    cached = json.load(f)
+                if cached and len(cached) > 0:
+                    return cached
         except Exception:
             pass
 
@@ -74,7 +78,8 @@ def get_google_cookies() -> Dict[str, str]:
             if c.get("value") and c.get("name") != "GOOGLE_ABUSE_EXEMPTION"
         }
         # Cache'e kaydet
-        with open(CACHE_FILE, "w") as f:
+        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
             json.dump(cookies, f)
         return result
     except Exception as e:
@@ -82,7 +87,7 @@ def get_google_cookies() -> Dict[str, str]:
         # Cache'den dene
         if os.path.exists(CACHE_FILE):
             try:
-                with open(CACHE_FILE) as f:
+                with open(CACHE_FILE, "r", encoding="utf-8") as f:
                     cookies = json.load(f)
                 return {
                     c["name"]: c["value"] for c in cookies 

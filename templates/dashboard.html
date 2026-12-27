@@ -97,18 +97,20 @@
                 <span>Ayarlar (API Havuzu)</span>
             </button>
 
-            <div class="pt-3 pb-1">
-                <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider px-3">Hızlı Araçlar</span>
-            </div>
+            <div id="legacyHostToolsNav" class="hidden">
+                <div class="pt-3 pb-1">
+                    <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider px-3">Hızlı Araçlar</span>
+                </div>
 
-            <a href="/files/" target="_blank" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 text-left">
-                <i class="fa-solid fa-folder-tree text-blue-400 w-4 text-center"></i>
-                <span>Dosya Yöneticisi</span>
-            </a>
-            <a href="/disk" target="_blank" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 text-left">
-                <i class="fa-solid fa-hard-drive text-teal-400 w-4 text-center"></i>
-                <span>Disk Analizi</span>
-            </a>
+                <a href="/files/" target="_blank" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 text-left">
+                    <i class="fa-solid fa-folder-tree text-blue-400 w-4 text-center"></i>
+                    <span>Dosya Yöneticisi</span>
+                </a>
+                <a href="/disk" target="_blank" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 text-left">
+                    <i class="fa-solid fa-hard-drive text-teal-400 w-4 text-center"></i>
+                    <span>Disk Analizi</span>
+                </a>
+            </div>
         </nav>
 
         <!-- Alt Durum Kutusu -->
@@ -518,14 +520,14 @@
                                             Google Bot Koruması (CAPTCHA) Tetiklendi!
                                         </h4>
                                         <p class="text-xs text-slate-300 mt-0.5">
-                                            Tarama <strong id="captchaBlockedKw" class="text-amber-200 underline"></strong> kelimesinde güvenle durduruldu. Çözmek için noVNC ekranını açın.
+                                            Tarama <strong id="captchaBlockedKw" class="text-amber-200 underline"></strong> kelimesinde güvenle durduruldu. Doğrulama tarayıcısını açıp CAPTCHA'yı çözün.
                                         </p>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                                    <a href="http://43.131.47.253:8080/novnc/vnc_auto.html?path=novnc/websockify%3Fservice%3Dseo" target="_blank" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow">
-                                        <i class="fa-solid fa-display"></i> noVNC'yi Aç
-                                    </a>
+                                    <button type="button" id="btnOpenCaptchaSolver" onclick="openCaptchaSolver()" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow">
+                                        <i class="fa-solid fa-display"></i> Doğrulama Ekranını Aç
+                                    </button>
                                     <button type="button" id="btnResumeCaptchaScan" onclick="resolveAndResumeScan()" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow">
                                         <i class="fa-solid fa-check"></i> Çözdüm, Taramayı Devam Ettir
                                     </button>
@@ -1808,6 +1810,7 @@
                     btnStopInside.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[10px]"></i> Durduruluyor...';
                 }
             } else if (data.type === 'captcha_paused') {
+                if (data.novnc_url) currentNovncUrl = data.novnc_url;
                 const banner = document.getElementById('captchaAlertBanner');
                 const kwSpan = document.getElementById('captchaBlockedKw');
                 if (banner) banner.classList.remove('hidden');
@@ -3894,6 +3897,46 @@
                 alert('Hata: ' + err);
             }
         }
+
+        let currentNovncUrl = '';
+        async function openCaptchaSolver() {
+            if (currentNovncUrl) {
+                window.open(currentNovncUrl, '_blank', 'noopener');
+                return;
+            }
+            const btn = document.getElementById('btnOpenCaptchaSolver');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch('/api/google/captcha-launch', { method: 'POST' });
+                const d = await res.json();
+                if (d.novnc_url) {
+                    currentNovncUrl = d.novnc_url;
+                    window.open(d.novnc_url, '_blank', 'noopener');
+                } else if (d.success) {
+                    showToast(d.message || 'Doğrulama tarayıcısı açıldı.', 'success');
+                } else {
+                    showToast(d.error || 'Doğrulama tarayıcısı açılamadı.', 'error');
+                }
+            } catch (e) {
+                showToast('Doğrulama ekranı açılırken hata oluştu: ' + e.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function loadSystemCapabilities() {
+            try {
+                const res = await fetch('/api/system/info');
+                if (!res.ok) return;
+                const info = await res.json();
+                if (info.novnc_url) currentNovncUrl = info.novnc_url;
+                const legacyNav = document.getElementById('legacyHostToolsNav');
+                if (legacyNav && info.legacy_host_bridges_enabled) {
+                    legacyNav.classList.remove('hidden');
+                }
+            } catch (e) { /* sessiz */ }
+        }
+        document.addEventListener('DOMContentLoaded', loadSystemCapabilities);
 
         async function resolveAndResumeScan() {
             const btn = document.getElementById('btnResumeCaptchaScan');
