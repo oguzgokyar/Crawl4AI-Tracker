@@ -93,7 +93,7 @@ class MatrixAdsMetrics(BaseModel):
 
 class MatrixRow(BaseModel):
     keyword: str
-    cells: dict[str, MatrixCell]  # key: "{engine}_{device}"
+    cells: dict[str, MatrixCell]  # key: "{engine}" (best rank across desktop & mobile)
     ads_metrics: MatrixAdsMetrics | None = None
 
 

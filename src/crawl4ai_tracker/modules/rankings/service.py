@@ -423,6 +423,21 @@ async def get_keyword_detail(
     )
 
 
+DEFAULT_ENGINE_ORDER: tuple[str, ...] = ("google", "bing", "yandex", "duckduckgo")
+
+
+def _is_better_matrix_cell(candidate: MatrixCell, current: MatrixCell) -> bool:
+    """Return True if `candidate` represents a better rank than `current`."""
+    if candidate.rank is not None:
+        if current.rank is None or candidate.rank < current.rank:
+            return True
+        if candidate.rank > current.rank:
+            return False
+    elif current.rank is not None:
+        return False
+    return (candidate.scanned_at or "") > (current.scanned_at or "")
+
+
 async def get_cross_engine_matrix(
     session: AsyncSession, domain: str, search_type: str = "web"
 ) -> MatrixResponse:
@@ -457,30 +472,36 @@ async def get_cross_engine_matrix(
         )
     ).scalars().all()
 
-    slots_set: set[str] = set()
+    engines_set: set[str] = set()
     kw_cells: dict[str, dict[str, MatrixCell]] = defaultdict(dict)
     kw_labels: dict[str, str] = {k.lower(): k for k in active_kws}
 
     for r in rows:
-        slot = f"{r.engine}_{r.device}"
-        slots_set.add(slot)
+        eng = (r.engine or "").strip().lower()
+        if not eng:
+            continue
+        engines_set.add(eng)
         low = r.keyword.lower()
         kw_labels.setdefault(low, r.keyword)
-        kw_cells[low][slot] = MatrixCell(
+        candidate = MatrixCell(
             rank=r.rank,
             prev_rank=r.prev_rank,
             delta=_compute_delta(r.rank, r.prev_rank),
             url=r.url,
             scanned_at=r.scanned_at,
         )
+        existing = kw_cells[low].get(eng)
+        if existing is None or _is_better_matrix_cell(candidate, existing):
+            kw_cells[low][eng] = candidate
 
-    ordered_slots = sorted(slots_set) or [
-        "google_desktop",
-        "google_mobile",
-        "bing_desktop",
-        "yandex_desktop",
-        "duckduckgo_desktop",
-    ]
+    ordered_slots: list[str]
+    if engines_set:
+        ordered_slots = [e for e in DEFAULT_ENGINE_ORDER if e in engines_set] + sorted(
+            e for e in engines_set if e not in DEFAULT_ENGINE_ORDER
+        )
+    else:
+        ordered_slots = list(DEFAULT_ENGINE_ORDER)
+
     ads_map, ads_last_updated = await load_domain_ads_metrics(session, clean)
     matrix_rows = [
         MatrixRow(

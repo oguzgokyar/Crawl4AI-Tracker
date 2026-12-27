@@ -31,7 +31,7 @@ Son sıralama sorguları, 7 noktalı sparkline, kelime detay geçmişi + rakiple
 - Tüm sorgular doğrudan indeksli SQLite tablolarından (`scan_runs`, `rankings`) yapılır; diskten geçmiş JSON okunmaz.
 - `RankingsPage` tüm filtreleri (`engine`, `vertical`, `device`, `q`, `filter`, `keyword`) URL query parametrelerinde tutar; F5 yenilemede state kaybolmaz.
 - CSV export UTF-8 BOM (`\ufeff`) ile döner (Excel Türkçe karakter uyumluluğu).
-- Motor Matrisi (`GET /matrix`) her anahtar kelimeye `keyword_ads_metrics` tablosundan Google Ads metriklerini (`search_volume`, `competition`, `cpc_low`, `cpc_high`, `fetched_at`) ekler; `POST /matrix/refresh-ads` tüm aktif kelimeleri `generateKeywordHistoricalMetrics` ile canlı tazeler.
+- Motor Matrisi (`GET /matrix`) her arama motoru için tek sütun (`google`, `bing`, `yandex`, `duckduckgo`) döner ve desktop/mobil arasında cihaz belirteci göstermeden en iyi (en düşük sayısal) sırayı seçer; ayrıca her anahtar kelimeye `keyword_ads_metrics` tablosundan Google Ads metriklerini (`search_volume`, `competition`, `cpc_low`, `cpc_high`, `fetched_at`) ekler ve `POST /matrix/refresh-ads` tüm aktif kelimeleri `generateKeywordHistoricalMetrics` ile canlı tazeler.
 
 ## Yüzeyler
 - **API:** `/api/v1/projects/{domain}/rankings`, `/rankings/keyword`, `/matrix`, `/matrix/refresh-ads`, `/runs`, `/export/csv`, `/export/md`

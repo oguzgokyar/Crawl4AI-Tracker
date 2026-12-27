@@ -35,10 +35,12 @@ function WebSocketBridge() {
         liveInvalidateTimer = null;
         if (domain) {
           void qc.invalidateQueries({ queryKey: ['rankings', domain] });
+          void qc.invalidateQueries({ queryKey: ['keyword-detail', domain] });
           void qc.invalidateQueries({ queryKey: ['matrix', domain] });
           void qc.invalidateQueries({ queryKey: ['overview', domain] });
         } else {
           void qc.invalidateQueries({ queryKey: ['rankings'] });
+          void qc.invalidateQueries({ queryKey: ['keyword-detail'] });
           void qc.invalidateQueries({ queryKey: ['matrix'] });
         }
       }, 300);
@@ -90,6 +92,7 @@ function WebSocketBridge() {
             void qc.invalidateQueries({ queryKey: ['projects'] });
             void qc.invalidateQueries({ queryKey: ['overview'] });
             void qc.invalidateQueries({ queryKey: ['rankings'] });
+            void qc.invalidateQueries({ queryKey: ['keyword-detail'] });
             void qc.invalidateQueries({ queryKey: ['matrix'] });
             void qc.invalidateQueries({ queryKey: ['runs'] });
           } else if (msg.type === 'scan.error' && msg.error) {

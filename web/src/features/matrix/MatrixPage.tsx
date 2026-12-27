@@ -16,7 +16,7 @@ import type { MatrixRefreshAdsResponse, MatrixResponse, MatrixRow } from '@/shar
 import { LiveScanBanner } from '@/shared/components/LiveScanBanner';
 import { DeltaBadge, RankBadge } from '@/shared/components/Metrics';
 import { cn } from '@/shared/lib/cn';
-import { scanTargetKey, useLiveScanStore } from '@/shared/stores/liveScan';
+import { useLiveScanStore } from '@/shared/stores/liveScan';
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Skeleton } from '@/shared/ui/primitives';
 
 const VERTICALS = [
@@ -30,6 +30,22 @@ const INT_FMT = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
 const DEC_FMT = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const COMP_ORDER: Record<string, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 };
+
+const ENGINE_LABELS: Record<string, string> = {
+  google: 'Google',
+  bing: 'Bing',
+  yandex: 'Yandex',
+  duckduckgo: 'DuckDuckGo',
+};
+
+function formatEngineLabel(slot: string): string {
+  const clean = slot.split('_')[0]?.toLowerCase() ?? slot.toLowerCase();
+  return ENGINE_LABELS[clean] ?? clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+function engineKeywordKey(engine: string, keyword: string): string {
+  return `${engine.toLowerCase()}|${keyword.trim().toLowerCase()}`;
+}
 
 function CompetitionBadge({ value, title }: { value: string | null | undefined; title?: string }) {
   if (!value) return <span className="text-fg-muted">—</span>;
@@ -58,8 +74,8 @@ export default function MatrixPage() {
   const liveStatus = useLiveScanStore((s) => s.status);
   const recentUpdates = useLiveScanStore((s) => s.recentUpdates);
 
-  const { activeSlotKeys, activeKeywords } = useMemo(() => {
-    const slotKeys = new Set<string>();
+  const { activeEngineKeys, activeKeywords } = useMemo(() => {
+    const engineKeys = new Set<string>();
     const kwSet = new Set<string>();
     if (
       liveStatus.is_scanning &&
@@ -67,12 +83,22 @@ export default function MatrixPage() {
       liveStatus.search_type.toLowerCase() === vertical.toLowerCase()
     ) {
       for (const t of liveStatus.active_targets ?? []) {
-        slotKeys.add(scanTargetKey(t.engine, t.device, t.keyword));
+        engineKeys.add(engineKeywordKey(t.engine, t.keyword));
         kwSet.add(t.keyword.trim().toLowerCase());
       }
     }
-    return { activeSlotKeys: slotKeys, activeKeywords: kwSet };
+    return { activeEngineKeys: engineKeys, activeKeywords: kwSet };
   }, [liveStatus, domain, vertical]);
+
+  const recentEngineKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const key of Object.keys(recentUpdates)) {
+      const [eng, _dev, ...rest] = key.split('|');
+      const kw = rest.join('|');
+      if (eng && kw) set.add(engineKeywordKey(eng, kw));
+    }
+    return set;
+  }, [recentUpdates]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['matrix', domain, vertical],
@@ -199,18 +225,18 @@ export default function MatrixPage() {
     ];
 
     const slotCols: ColumnDef<MatrixRow>[] = slots.map((slot) => {
-      const [eng = '', dev = 'desktop'] = slot.split('_');
+      const eng = slot.split('_')[0]?.toLowerCase() ?? slot.toLowerCase();
       return {
         id: `slot_${slot}`,
-        header: slot.replace('_', ' / '),
+        header: formatEngineLabel(slot),
         accessorFn: (row) => row.cells[slot]?.rank ?? undefined,
         sortUndefined: 'last',
         sortDescFirst: false,
         meta: { align: 'center' },
         cell: ({ row }) => {
-          const targetKey = scanTargetKey(eng, dev, row.original.keyword);
-          const isScanningCell = activeSlotKeys.has(targetKey);
-          const isFreshCell = !isScanningCell && Boolean(recentUpdates[targetKey]);
+          const targetKey = engineKeywordKey(eng, row.original.keyword);
+          const isScanningCell = activeEngineKeys.has(targetKey);
+          const isFreshCell = !isScanningCell && recentEngineKeys.has(targetKey);
           if (isScanningCell) {
             return (
               <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft/60 px-2 py-0.5 text-[11px] font-medium text-accent animate-pulse">
@@ -242,7 +268,7 @@ export default function MatrixPage() {
     });
 
     return [...base, ...slotCols];
-  }, [data?.slots, activeKeywords, activeSlotKeys, recentUpdates]);
+  }, [data?.slots, activeKeywords, activeEngineKeys, recentEngineKeys]);
 
   const table = useReactTable({
     data: filteredRows,

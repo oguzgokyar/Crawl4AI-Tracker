@@ -91,15 +91,54 @@ async def test_projects_rankings_matrix_and_exports(api_client) -> None:
     assert ov["project"]["top3_count"] == 1
     assert ov["project"]["visibility_score"] > 0
 
-    # Cross-engine matrix
-    mat = (await client.get("/api/v1/projects/example.com/matrix?search_type=web")).json()
-    assert "google_desktop" in mat["slots"]
-    assert len(mat["rows"]) == 2
+    # Add mobile scan results to verify matrix picks the best rank across desktop & mobile
+    async with app.state.db.session_factory() as session:
+        await rankings_service.record_scan_results(
+            session,
+            domain="example.com",
+            engine="google",
+            device="mobile",
+            search_type="web",
+            location="tr",
+            language="tr",
+            max_rank=30,
+            results=[
+                KeywordRankResult(
+                    keyword="seo tool",
+                    engine="google",
+                    found=True,
+                    rank=7,  # worse than desktop rank=3 -> desktop 3 must win
+                    url="https://example.com/seo-tool",
+                    title="SEO Tool Mobile",
+                    top_competitors=[],
+                    total_results_checked=10,
+                ),
+                KeywordRankResult(
+                    keyword="rank tracker",
+                    engine="google",
+                    found=True,
+                    rank=2,  # desktop was None -> mobile 2 must win
+                    url="https://example.com/rank-tracker",
+                    title="Rank Tracker Mobile",
+                    top_competitors=[],
+                    total_results_checked=10,
+                ),
+            ],
+        )
 
-    # Keyword detail
+    # Cross-engine matrix (one column per engine, best rank across desktop & mobile)
+    mat = (await client.get("/api/v1/projects/example.com/matrix?search_type=web")).json()
+    assert mat["slots"] == ["google"]
+    assert all("_desktop" not in s and "_mobile" not in s for s in mat["slots"])
+    assert len(mat["rows"]) == 2
+    by_kw = {r["keyword"]: r["cells"]["google"]["rank"] for r in mat["rows"]}
+    assert by_kw["seo tool"] == 3
+    assert by_kw["rank tracker"] == 2
+
+    # Keyword detail (now has both desktop and mobile slots)
     kd = (await client.get("/api/v1/projects/example.com/rankings/keyword?keyword=seo+tool")).json()
-    assert len(kd["latest_by_slot"]) == 1
-    assert kd["latest_by_slot"][0]["rank"] == 3
+    assert len(kd["latest_by_slot"]) == 2
+    assert {s["rank"] for s in kd["latest_by_slot"]} == {3, 7}
 
     # CSV and Markdown exports
     csv_resp = await client.get("/api/v1/projects/example.com/export/csv?engine=google")

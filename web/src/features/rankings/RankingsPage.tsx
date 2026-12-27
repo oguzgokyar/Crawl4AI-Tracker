@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   flexRender,
   getCoreRowModel,
@@ -9,9 +9,10 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Download, ExternalLink, Loader2, Search } from 'lucide-react';
+import { ArrowUpDown, Download, ExternalLink, Loader2, Play, Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { apiFetch, apiUrl } from '@/shared/api/client';
-import type { RankingItem, RankingsResponse } from '@/shared/api/types';
+import type { RankingItem, RankingsResponse, ScanStatus } from '@/shared/api/types';
 import { LiveScanBanner } from '@/shared/components/LiveScanBanner';
 import {
   DeltaBadge,
@@ -47,6 +48,27 @@ export default function RankingsPage() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const liveStatus = useLiveScanStore((s) => s.status);
   const recentUpdates = useLiveScanStore((s) => s.recentUpdates);
+
+  const scanOneMut = useMutation({
+    mutationFn: (item: { keyword: string; engine: string; device: string }) =>
+      apiFetch<ScanStatus>('/scanner/start', {
+        method: 'POST',
+        json: {
+          domain,
+          engines: [item.engine],
+          devices: [item.device === 'mobile' ? 'mobile' : 'desktop'],
+          location: 'tr',
+          language: 'tr',
+          search_type: vertical,
+          limit: 30,
+          keywords: [item.keyword],
+        },
+      }),
+    onSuccess: (_res, item) => {
+      toast.success(`"${item.keyword}" (${item.engine}) için özel tarama başlatıldı.`);
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
 
   const activeKeySet = useMemo(() => {
     const set = new Set<string>();
@@ -196,9 +218,48 @@ export default function RankingsPage() {
           </span>
         ),
       },
+      {
+        id: 'scan_action',
+        header: 'Tarama',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const item = row.original;
+          const isScanningRow = activeKeySet.has(
+            scanTargetKey(item.engine, item.device, item.keyword),
+          );
+          return (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="h-7 px-2 text-[11px]"
+              disabled={liveStatus.is_scanning || scanOneMut.isPending}
+              title={
+                liveStatus.is_scanning
+                  ? 'Devam eden tarama bitince tekrar deneyin'
+                  : `"${item.keyword}" kelimesini şimdi tara`
+              }
+              onClick={() =>
+                scanOneMut.mutate({
+                  keyword: item.keyword,
+                  engine: item.engine || engine,
+                  device: item.device || (device === 'mobile' ? 'mobile' : 'desktop'),
+                })
+              }
+            >
+              {isScanningRow ? (
+                <Loader2 className="h-3 w-3 animate-spin text-accent" />
+              ) : (
+                <Play className="h-3 w-3 text-accent" />
+              )}
+              <span>{isScanningRow ? 'Taranıyor' : 'Tara'}</span>
+            </Button>
+          );
+        },
+      },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searchParams, activeKeySet],
+    [searchParams, activeKeySet, liveStatus.is_scanning, scanOneMut.isPending],
   );
 
   const table = useReactTable({
@@ -373,6 +434,9 @@ export default function RankingsPage() {
       <KeywordDetailSheet
         domain={domain}
         keyword={selectedKeyword}
+        defaultEngine={engine}
+        defaultDevice={device}
+        defaultVertical={vertical}
         onClose={() => updateParam('keyword', null)}
       />
     </div>
