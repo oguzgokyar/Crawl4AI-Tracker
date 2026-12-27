@@ -527,6 +527,14 @@ async def execute_scan_background(domain, engines, devices, location, language, 
                 processed_count = len(clean_results)
                 remaining_kws = keywords[processed_count:] if processed_count < len(keywords) else [tracker.blocked_keyword]
 
+                blocked_url = getattr(tracker, "blocked_url", None) or engine.build_search_url(
+                    keyword=tracker.blocked_keyword or "seo",
+                    location=location,
+                    language=language,
+                    num_results=limit,
+                    search_type=search_type,
+                )
+
                 paused_scan_context = {
                     "domain": domain,
                     "engines": engines[engines.index(engine_name):] if engine_name in engines else engines,
@@ -537,6 +545,7 @@ async def execute_scan_background(domain, engines, devices, location, language, 
                     "search_type": search_type,
                     "limit": limit,
                     "blocked_keyword": tracker.blocked_keyword,
+                    "blocked_url": blocked_url,
                     "engine_name": engine_name,
                     "device": device
                 }
@@ -544,6 +553,7 @@ async def execute_scan_background(domain, engines, devices, location, language, 
                 current_scan_status["is_scanning"] = False
                 current_scan_status["paused_for_captcha"] = True
                 current_scan_status["blocked_keyword"] = tracker.blocked_keyword
+                current_scan_status["blocked_url"] = blocked_url
                 novnc_url = _configured_novnc_url() if is_server_mode() else ""
                 current_scan_status["novnc_url"] = novnc_url
                 current_scan_status["browser_mode"] = BROWSER_MODE
@@ -552,6 +562,7 @@ async def execute_scan_background(domain, engines, devices, location, language, 
                 await broadcast_ws({
                     "type": "captcha_paused",
                     "keyword": tracker.blocked_keyword,
+                    "blocked_url": blocked_url,
                     "novnc_url": novnc_url,
                     "browser_mode": BROWSER_MODE,
                     "remaining_count": len(remaining_kws),
@@ -619,8 +630,9 @@ async def google_captcha_resolve_and_resume_handler(request):
 
     from seo_rank_tracker.google_session import GoogleSessionChecker
     from seo_rank_tracker.captcha_notifier import send_resolved_alert
-    if not await GoogleSessionChecker().is_healthy(force_check=True):
-        return web.json_response({'success': False, 'resumed': False, 'error': 'Google session still blocked or unverified'}, status=409)
+    verify_url = (paused_scan_context or {}).get("blocked_url")
+    if not await GoogleSessionChecker().is_healthy(force_check=True, test_url=verify_url):
+        return web.json_response({'success': False, 'resumed': False, 'error': 'Google oturumu hâlâ CAPTCHA doğrulaması bekliyor. Lütfen Doğrulama Ekranını Aç ile doğrulayıp pencereyi kapattıktan sonra tekrar deneyin.'}, status=409)
     send_resolved_alert()
 
     ctx = paused_scan_context
@@ -731,7 +743,7 @@ async def standalone_google_captcha_resolve_handler(request):
     return web.json_response({"success": True, "message": "Google oturumu sağlıklı olarak işaretlendi."})
 
 
-def _launch_local_captcha_browser(url: str = "https://www.google.com/search?q=seo") -> bool:
+def _launch_local_captcha_browser(url: str = "https://www.google.com/search?q=seo&hl=tr&gl=tr") -> bool:
     """Embedded/yerel masaüstü kurulumda persistent SEO profiliyle görünür Chromium açar."""
     import subprocess
     os.makedirs(_SEO_RUNTIME.profile, exist_ok=True)
@@ -740,7 +752,7 @@ def _launch_local_captcha_browser(url: str = "https://www.google.com/search?q=se
         "from playwright.async_api import async_playwright\n"
         "async def _run():\n"
         "    async with async_playwright() as p:\n"
-        f"        ctx = await p.chromium.launch_persistent_context({_SEO_RUNTIME.profile!r}, headless=False)\n"
+        f"        ctx = await p.chromium.launch_persistent_context({_SEO_RUNTIME.profile!r}, headless=False, args=['--disable-blink-features=AutomationControlled'])\n"
         "        page = ctx.pages[0] if ctx.pages else await ctx.new_page()\n"
         f"        await page.goto({url!r})\n"
         "        try:\n"
@@ -755,10 +767,11 @@ def _launch_local_captcha_browser(url: str = "https://www.google.com/search?q=se
 
 
 async def standalone_google_captcha_launch_handler(request):
+    target_url = (paused_scan_context or {}).get("blocked_url") or current_scan_status.get("blocked_url") or "https://www.google.com/search?q=seo&hl=tr&gl=tr"
     if is_server_mode():
         from seo_rank_tracker.cdp_browser import ensure_cdp_chrome
         try:
-            ok = await asyncio.to_thread(ensure_cdp_chrome, "https://www.google.com", True)
+            ok = await asyncio.to_thread(ensure_cdp_chrome, target_url, True)
             if not ok:
                 return web.json_response(
                     {"success": False, "error": "SEO CDP tarayıcısı başlatılamadı."},
@@ -782,10 +795,11 @@ async def standalone_google_captcha_launch_handler(request):
         }, status=400)
 
     try:
-        await asyncio.to_thread(_launch_local_captcha_browser)
+        await asyncio.to_thread(_launch_local_captcha_browser, target_url)
         return web.json_response({
             "success": True,
             "mode": "embedded",
+            "url": target_url,
             "message": "Yerel Chromium doğrulama penceresi açıldı. CAPTCHA'yı çözüp tarayıcıyı kapattıktan sonra 'Çözdüm, Taramayı Devam Ettir' butonuna tıklayın.",
         })
     except Exception as exc:

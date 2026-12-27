@@ -59,25 +59,15 @@ class GoogleEngine(BaseEngine):
 
         start_param = f"&start={(page - 1) * 10}" if page > 1 else ""
 
-        # Türkiye için yerel google.com.tr alan adı kullanılır (bot filtrelerine takılan cr/uule/pws yükü kaldırılır)
-        if location == "tr":
-            return (
-                f"https://www.google.com.tr/search"
-                f"?q={encoded_query}"
-                f"&hl={language}"
-                f"&gl=tr"
-                f"&num={num_results}"
-                f"{start_param}"
-                f"{tbm_param}"
-            )
-
-        # Diğer ülkeler için standart google.com
+        # Tüm lokasyonlar için tek alan adı (www.google.com) kullanılır:
+        # gl/hl parametreleri yerel sonuçları (TR dahil) getirir ve CAPTCHA çerezlerinin
+        # (.google.com vs .google.com.tr) bölünmesini önler. &num= bot sinyali ürettiği için
+        # çoklu sayfa (&start=10, 20...) kullanılır.
         return (
             f"https://www.google.com/search"
             f"?q={encoded_query}"
             f"&hl={language}"
             f"&gl={gl}"
-            f"&num={num_results}"
             f"{start_param}"
             f"{tbm_param}"
         )

@@ -1817,9 +1817,20 @@
                 if (kwSpan) kwSpan.innerText = data.keyword || 'Google';
                 const badge = document.getElementById('scanStatusBadge');
                 if (badge) {
-                    badge.innerText = '⛔ CAPTCHA Engeli';
+                    badge.innerText = '⛔ CAPTCHA Engeli (Beklemede)';
                     badge.className = 'text-xs px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
                 }
+                const btn = document.getElementById('btnSubmitScan');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-play"></i> Canlı Taramayı Başlat';
+                }
+                const btnStop = document.getElementById('btnStopScanInline');
+                if (btnStop) {
+                    btnStop.classList.add('hidden');
+                    btnStop.disabled = true;
+                }
+                hideGlobalBanner();
                 const liveCard = document.getElementById('liveProgressCard');
                 if (liveCard) liveCard.classList.remove('hidden');
                 showToast(`Google Bot Koruması (${data.keyword || 'Google'})! Tarama duraklatıldı.`, 'warning');
@@ -1830,6 +1841,16 @@
                 if (badge) {
                     badge.innerText = 'Tarama Devam Ediyor';
                     badge.className = 'text-xs px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30';
+                }
+                const btn = document.getElementById('btnSubmitScan');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Canlı Taranıyor...';
+                }
+                const btnStop = document.getElementById('btnStopScanInline');
+                if (btnStop) {
+                    btnStop.classList.remove('hidden');
+                    btnStop.disabled = false;
                 }
                 showToast(data.message || 'Tarama sürdürülüyor...', 'info');
             } else if (data.type === 'stopped' || data.type === 'complete') {

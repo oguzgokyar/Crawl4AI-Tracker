@@ -71,10 +71,9 @@ class GoogleSessionChecker:
         self._state["blocked_at"] = time.time()
         self._save_state()
 
-    async def is_healthy(self, force_check: bool = False) -> bool:
+    async def is_healthy(self, force_check: bool = False, test_url: str = None) -> bool:
         """
         Google oturumunun sağlıklı olup olmadığını kontrol eder.
-        Profilde/Cache'de geçerli çerezler varsa her zaman sağlıklı döner.
         """
         now = time.time()
 
@@ -86,13 +85,14 @@ class GoogleSessionChecker:
         if not force_check and now - self._state.get('last_check', 0) < 300:
             return self._state.get('healthy_verified', False)
 
-        result = await self._do_health_check()
+        result = await self._do_health_check(test_url=test_url)
         self._state["last_check"] = now
         self._save_state()
         return result
 
-    async def _do_health_check(self) -> bool:
+    async def _do_health_check(self, test_url: str = None) -> bool:
         """Sunucu modunda paylaşılan CDP oturumunu, gömülü modda yerel persistent profili doğrular."""
+        target_url = test_url or 'https://www.google.com/search?q=seo+test&hl=tr&gl=tr'
         try:
             from playwright.async_api import async_playwright
             if is_server_mode():
@@ -108,7 +108,7 @@ class GoogleSessionChecker:
                     context = browser.contexts[0]
                     page = await context.new_page()
                     try:
-                        return await self._verify_google_page(page)
+                        return await self._verify_google_page(page, target_url)
                     finally:
                         await page.close()
             else:
@@ -117,11 +117,15 @@ class GoogleSessionChecker:
                     context = await p.chromium.launch_persistent_context(
                         CHROME_PROFILE_SEO,
                         headless=True,
-                        args=["--no-sandbox", "--disable-dev-shm-usage"]
+                        args=[
+                            "--no-sandbox",
+                            "--disable-dev-shm-usage",
+                            "--disable-blink-features=AutomationControlled",
+                        ]
                     )
                     try:
                         page = await context.new_page()
-                        return await self._verify_google_page(page)
+                        return await self._verify_google_page(page, target_url)
                     finally:
                         await context.close()
         except Exception as exc:
@@ -129,8 +133,8 @@ class GoogleSessionChecker:
             self._state['last_error'] = f'health_check_failed:{exc}'
             return False
 
-    async def _verify_google_page(self, page) -> bool:
-        response = await page.goto('https://www.google.com/search?q=seo+test', wait_until='domcontentloaded', timeout=15000)
+    async def _verify_google_page(self, page, target_url: str = 'https://www.google.com/search?q=seo+test&hl=tr&gl=tr') -> bool:
+        response = await page.goto(target_url, wait_until='domcontentloaded', timeout=15000)
         html = (await page.content()).lower()
         blocked = (
             response is None

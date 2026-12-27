@@ -96,17 +96,25 @@ class SeoRankTracker:
             os.path.exists(CHROME_PROFILE_SEO)
         )
 
-        return BrowserConfig(
-            headless=True,
-            use_persistent_context=use_persistent,
-            user_data_dir=CHROME_PROFILE_SEO if use_persistent else None,
-            user_agent=self.device_config["user_agent"],
-            viewport_width=viewport["width"],
-            viewport_height=viewport["height"],
-            headers=headers,
-            extra_args=["--no-sandbox", "--disable-dev-shm-usage"],
-            text_mode=False
-        )
+        # Masaüstü modda eski Chrome/128 ezmesi yerine Crawl4AI/Chromium varsayılan UA kullanılsın
+        bc_kwargs: Dict[str, Any] = {
+            "headless": True,
+            "use_persistent_context": use_persistent,
+            "user_data_dir": CHROME_PROFILE_SEO if use_persistent else None,
+            "viewport_width": viewport["width"],
+            "viewport_height": viewport["height"],
+            "headers": headers,
+            "extra_args": [
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-blink-features=AutomationControlled",
+            ],
+            "text_mode": False,
+        }
+        if self.device_config.get("is_mobile"):
+            bc_kwargs["user_agent"] = self.device_config["user_agent"]
+
+        return BrowserConfig(**bc_kwargs)
 
     def _is_google_captcha(self, html_content: str, status_code: int) -> bool:
         html_lower = (html_content or "").lower()
@@ -235,6 +243,7 @@ class SeoRankTracker:
                 send_captcha_alert(keyword=keyword, engine="Google")
                 self.captcha_blocked = True
                 self.blocked_keyword = keyword
+                self.blocked_url = search_url
                 captcha_msg = (
                     "⛔ Google CAPTCHA engeli — noVNC ile çözün"
                     if is_server_mode()
@@ -463,13 +472,13 @@ class SeoRankTracker:
 
                 all_results.append(result)
 
-                if on_progress:
-                    on_progress(idx, total, kw, result)
-
-                # CAPTCHA engeli tespit edildiyse kalan kelimeleri taramayı durdur
+                # CAPTCHA engeli tespit edildiyse kalan kelimeleri taramayı durdur (sahte 'bulunamadı' logu basma)
                 if getattr(self, "captcha_blocked", False) or (result.title and "⛔ Google CAPTCHA" in result.title):
                     print(f"[Tracker] ⛔ '{kw}' kelimesinde CAPTCHA tespit edildi. Kalan {total - idx} kelime bekletilerek tarama durduruldu.")
                     break
+
+                if on_progress:
+                    on_progress(idx, total, kw, result)
 
                 if should_stop and should_stop():
                     break

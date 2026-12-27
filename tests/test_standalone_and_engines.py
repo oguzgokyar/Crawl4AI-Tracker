@@ -109,8 +109,13 @@ class EngineAccuracyAndPaginationTests(unittest.TestCase):
     def test_pagination_urls_across_engines(self):
         from seo_rank_tracker.engines import get_engine
 
-        self.assertIn("&start=10", get_engine("google").build_search_url("beton panel", page=2))
-        self.assertNotIn("&start=", get_engine("google").build_search_url("beton panel", page=1))
+        g1 = get_engine("google").build_search_url("beton panel", location="tr", language="tr", page=1)
+        g2 = get_engine("google").build_search_url("beton panel", location="tr", language="tr", page=2)
+        self.assertTrue(g1.startswith("https://www.google.com/search?"))
+        self.assertIn("gl=tr", g1)
+        self.assertNotIn("&num=", g1)
+        self.assertNotIn("&start=", g1)
+        self.assertIn("&start=10", g2)
         self.assertIn("&first=11", get_engine("bing").build_search_url("beton panel", page=2))
         self.assertIn("&p=1", get_engine("yandex").build_search_url("beton panel", page=2))
         self.assertIn("&s=10", get_engine("duckduckgo").build_search_url("beton panel", page=2))
@@ -127,6 +132,8 @@ class TrackerHeadersAndApiPoolTests(unittest.TestCase):
         self.assertNotIn("X-Real-IP", headers)
         self.assertNotIn("X-Forwarded-For", headers)
         self.assertNotIn("Client-IP", headers)
+        self.assertNotIn("Chrome/128", cfg.user_agent or "")
+        self.assertIn("--disable-blink-features=AutomationControlled", cfg.extra_args or [])
 
     def test_google_api_pool_serves_scan_without_launching_browser(self):
         from seo_rank_tracker.engines import get_engine
