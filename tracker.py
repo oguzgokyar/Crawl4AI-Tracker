@@ -13,14 +13,13 @@ from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
 from .config import DEVICE_PROFILES, LOCATIONS, LANGUAGES, DEFAULT_DELAY_SECONDS, DEFAULT_MAX_RESULTS
 from .engines import BaseEngine, KeywordRankResult
 
+from .browser_runtime import SEO as _SEO_RUNTIME
+
 # Google CAPTCHA çözümü için persistent Chrome profil dizini
-# noVNC'de Chromium ile bir kez manuel çözüm yapıldığında cookie burada kalıcı olarak saklanır
-CHROME_PROFILE_SEO = "/opt/data/chrome_profile_seo"
-if (
-    ("PLAYWRIGHT_BROWSERS_PATH" not in os.environ or not os.path.exists(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")))
-    and os.path.isdir("/opt/data/browsers")
-):
-    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = "/opt/data/browsers"
+# Sunucu modu: /opt/data/chrome_profile_seo (paylaşılan). Gömülü mod: <SEO_DATA_DIR>/chrome_profile_seo
+CHROME_PROFILE_SEO = _SEO_RUNTIME.profile
+# PLAYWRIGHT_BROWSERS_PATH: browser_runtime.configure_playwright_browsers() import sırasında ayarlar
+# (sunucuda ortak /opt/data/browsers, diğer kurulumlarda Playwright varsayılanı).
 
 class SeoRankTracker:
     def __init__(
@@ -74,8 +73,9 @@ class SeoRankTracker:
             except Exception as e:
                 print(f"[Tracker] Cookie okuma hatası: {e}")
 
-        # Google: noVNC masaüstü Chromium servisine (:9223) CDP ile bağlan
-        if self.engine.name == "google":
+        # Google: noVNC masaüstü Chromium servisine (:9223) CDP ile bağlan (yalnızca sunucu modu)
+        from .browser_runtime import is_server_mode
+        if self.engine.name == "google" and is_server_mode():
             from .cdp_browser import ensure_cdp_chrome
             if ensure_cdp_chrome():
                 return BrowserConfig(
@@ -85,7 +85,9 @@ class SeoRankTracker:
                 )
             raise RuntimeError("SEO CDP unavailable; refusing a second browser on persistent profile")
 
-        # Diğer motorlar veya CDP kapalıysa standart tarayıcı
+        # Diğer motorlar veya gömülü mod: Crawl4AI'nin kendi Playwright Chromium'u
+        if self.engine.name == "google":
+            os.makedirs(CHROME_PROFILE_SEO, exist_ok=True)
         use_persistent = (
             self.engine.name == "google" and
             os.path.exists(CHROME_PROFILE_SEO)
@@ -225,16 +227,14 @@ class SeoRankTracker:
         )
 
     async def run_scan(self, on_progress=None, should_stop=None, job_id=None, on_acquired=None):
-        import sys
         import uuid
-        sys.path.insert(0, '/opt/data/scripts')
-        from browser_lifecycle import SEO
+        from .browser_runtime import SEO, get_heavy_job
         cancel_event = threading.Event()
         coord_url = (os.environ.get("HEAVY_JOB_COORDINATOR_URL") or "").rstrip("/")
         coord_token = os.environ.get("HEAVY_JOB_COORDINATOR_TOKEN") or ""
         claim = None
-        if coord_url and coord_token:
-            from browser_job_coordinator import heavy_job
+        heavy_job = get_heavy_job() if (coord_url and coord_token) else None
+        if heavy_job:
             claim = heavy_job(job_id or os.environ.get('HEAVY_JOB_ID') or 'seo:' + str(uuid.uuid4()), claim_id='seo-browser:' + str(uuid.uuid4()), cancel_event=cancel_event)
         entered = False
         try:
@@ -304,8 +304,10 @@ class SeoRankTracker:
     ) -> List[KeywordRankResult]:
         """Tüm anahtar kelimeleri sırayla tarar ve canlı geri bildirim sağlar. should_stop True dönerse güvenle sonlanır."""
 
-        # ── Google oturum kontrolü ─────────────────────────────────────────
-        if self.engine.name == "google":
+        # ── Google oturum kontrolü (sunucu modu: paylaşılan CDP tarayıcısı) ──
+        # Gömülü modda CDP/noVNC yok; CAPTCHA tarama sırasında sayfadan algılanır.
+        from .browser_runtime import is_server_mode
+        if self.engine.name == "google" and is_server_mode():
             from .google_session import GoogleSessionChecker
             from .captcha_notifier import send_captcha_alert
             import subprocess

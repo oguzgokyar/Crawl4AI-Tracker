@@ -1,0 +1,17 @@
+services:
+  seo-tracker:
+    build: .
+    image: crawl4ai-tracker:latest
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SEO_BROWSER_MODE: embedded
+      SEO_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    # Chromium needs more than Docker's default 64 MB /dev/shm
+    shm_size: "1gb"
+    restart: unless-stopped

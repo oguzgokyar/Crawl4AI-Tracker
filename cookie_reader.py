@@ -11,7 +11,9 @@ import asyncio
 import tempfile
 from typing import Dict
 
-PROFILE_DIR = "/opt/data/chrome_profile_seo"
+from .browser_runtime import SEO as _SEO_RUNTIME
+
+PROFILE_DIR = _SEO_RUNTIME.profile
 CACHE_FILE = "/tmp/google_cookies.json"
 IMPORTANT_COOKIES = [
     "__Secure-ENID", "AEC", "NID", "SOCS",

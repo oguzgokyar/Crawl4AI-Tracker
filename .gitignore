@@ -31,8 +31,12 @@ schedule.json
 # Python and local tooling
 __pycache__/
 *.py[cod]
+.venv
 .venv/
 venv/
+# Embedded-mode runtime data (DB, reports, Chromium profile) - see SEO_DATA_DIR
+data/
+.playwright-browsers/
 .pytest_cache/
 .coverage
 htmlcov/

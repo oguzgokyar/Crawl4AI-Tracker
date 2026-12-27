@@ -1,17 +1,21 @@
-"""SEO-only CDP browser: 9223, persistent SEO profile; no shared desktop kills."""
+"""SEO-only CDP browser: 9223, persistent SEO profile; no shared desktop kills.
+
+In embedded mode (no shared browser_lifecycle on the host) there is no CDP/noVNC
+browser; these helpers report "unavailable" instead of crashing.
+"""
 import asyncio
-import sys
 from urllib.parse import urlparse
-sys.path.insert(0, '/opt/data/scripts')
-from browser_lifecycle import SEO
+from .browser_runtime import SEO, is_server_mode
 PROFILE_DIR = SEO.profile
 CDP_URL = SEO.url
 VNC_PORT = SEO.vnc_port
 
 def is_cdp_available():
-    return SEO.available() and SEO.owned_alive(SEO.read())
+    return is_server_mode() and SEO.available() and SEO.owned_alive(SEO.read())
 
 def ensure_cdp_chrome(target_url=None, interactive=True):
+    if not is_server_mode():
+        return False
     ok = SEO.start(target_url or 'https://www.google.com', interactive=interactive)
     if ok:
         SEO.schedule_idle_cleanup(900)

@@ -1,0 +1,26 @@
+name: install-and-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SEO_BROWSER_MODE: embedded
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: seo_rank_tracker
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install (Crawl4AI + Playwright Chromium) and health check
+        run: ./seo_rank_tracker/scripts/install.sh
+      - name: Unit tests
+        run: |
+          seo_rank_tracker/.venv/bin/pip install -r seo_rank_tracker/requirements-dev.txt
+          seo_rank_tracker/.venv/bin/python -m pytest -q seo_rank_tracker/tests/test_browser_runtime.py

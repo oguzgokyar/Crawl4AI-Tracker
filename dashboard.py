@@ -15,7 +15,8 @@ from datetime import datetime, timedelta
 from typing import Set, Dict, Any, List, Optional
 from aiohttp import web, WSMsgType
 
-sys.path.insert(0, "/opt/data")
+# Paketin üst dizinini (ör. /opt/data veya clone'un üst klasörü) Python path'ine ekle
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from seo_rank_tracker.config import DEVICE_PROFILES, LOCATIONS, LANGUAGES, DEFAULT_MAX_RESULTS, DEFAULT_DELAY_SECONDS
 from seo_rank_tracker.engines import AVAILABLE_ENGINES, get_engine

@@ -9,8 +9,8 @@ import argparse
 import asyncio
 from typing import List
 
-# Proje ana dizinini Python path'ine ekle
-sys.path.insert(0, "/opt/data")
+# Proje ana dizinini (paketin üst klasörü) Python path'ine ekle
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rich.console import Console
 from rich.table import Table
