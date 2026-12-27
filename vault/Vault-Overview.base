@@ -1,0 +1,33 @@
+filters:
+  and:
+    - 'file.ext == "md"'
+    - not:
+        - file.inFolder("99-Templates")
+
+properties:
+  note.type:
+    displayName: "Tür"
+  note.title:
+    displayName: "Başlık"
+  note.status:
+    displayName: "Durum"
+  note.scope:
+    displayName: "Kapsam"
+  note.last_verified:
+    displayName: "Doğrulandı"
+
+views:
+  - type: table
+    name: "Kasa Envanteri"
+    groupBy:
+      property: type
+      direction: ASC
+    sort:
+      - property: file.path
+        direction: ASC
+    order:
+      - file.name
+      - title
+      - scope
+      - status
+      - last_verified

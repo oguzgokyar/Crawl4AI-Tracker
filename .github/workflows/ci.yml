@@ -1,4 +1,4 @@
-name: install-and-test
+name: ci
 
 on:
   push:
@@ -6,37 +6,32 @@ on:
   pull_request:
 
 jobs:
-  unit-tests-windows:
-    runs-on: windows-latest
+  backend-and-frontend:
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       SEO_BROWSER_MODE: embedded
       SEO_ENABLE_SCHEDULER: "0"
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install dependencies and run full unit test suite
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt
-          python -m unittest discover -s tests -p "test_*.py" -v
-
-  install-linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      SEO_BROWSER_MODE: embedded
-      SEO_ENABLE_SCHEDULER: "0"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
-      - name: Install (Crawl4AI + Playwright Chromium) and health check
-        run: ./scripts/install.sh
-      - name: Full unit tests
+          node-version: "24"
+      - name: Backend lint and tests
         run: |
-          .venv/bin/pip install -r requirements-dev.txt
-          .venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
+          uv sync --extra dev
+          uv run ruff check src tests
+          uv run pytest -q
+      - name: Export OpenAPI, check AI Vault & build frontend
+        run: |
+          uv run crawl4ai-tracker export-openapi --output web/openapi.json
+          uv run python scripts/check_vault.py
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web run gen:api
+          pnpm --dir web run typecheck
+          pnpm --dir web run build

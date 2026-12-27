@@ -1,0 +1,40 @@
+---
+id: ops-known-pitfalls
+title: Bilinen Tuzaklar ve Anti-Regresyon Hafızası
+type: operations
+status: active
+scope: backend+frontend
+tags:
+  - pitfalls
+  - ai-memory
+  - troubleshooting
+source_files:
+  - pyproject.toml
+  - web/pnpm-workspace.yaml
+  - src/crawl4ai_tracker/adapters/engines/google.py
+  - web/src/app/layout/CommandMenu.tsx
+last_verified: 2026-12-27
+---
+
+# Bilinen Tuzaklar (Anti-Regresyon Hafızası)
+
+> [!danger] Geliştirmeden Önce Oku
+> Aşağıdaki maddeler gerçek geliştirme/test oturumlarında çözülmüş tuzaklardır. Aynı hataya tekrar düşmemek için değişikliklerde bu kurallara uyun.
+
+## Ortam & Araçlar (Windows / PowerShell)
+- **PowerShell 5.1 ExecutionPolicy:** `pnpm` yerine `pnpm.cmd` çalıştırın; `&&` yerine `; if ($LASTEXITCODE -eq 0)` kullanın.
+- **PowerShell Native Exit Code:** `$ErrorActionPreference = "Stop"` harici komutların (ruff, pytest, pnpm) hata kodunu durdurmaz; `scripts/check.ps1` içindeki `Invoke-Checked` gibi `$LASTEXITCODE` kontrolü şarttır.
+- **pnpm v11/v12 Build Scripts:** `esbuild` ve `@tailwindcss/oxide` izinleri `web/package.json` içinde değil `web/pnpm-workspace.yaml` altında `allowBuilds:` olarak tanımlanır.
+
+## Backend & Python
+- **Google SERP Bot Sinyali:** Google arama URL'sinde asla `&num=` parametresi kullanma; sayfalama `&start=10, 20...` ile ve tek `www.google.com` alan adıyla (`gl/hl`) yapılır.
+- **SQLAlchemy Async + Pyright:** `delete()` / `update()` sonucundaki `rowcount` özelliği Pyright'ta `Result` üzerinde tanımlı değildir; `int(getattr(res, "rowcount", 0) or 0)` kullan.
+- **Pytest-Asyncio:** `pyproject.toml` içinde `asyncio_default_fixture_loop_scope = "function"` ayarını koru.
+- **Loop Değişkeni Yakalama (Ruff B023):** `for` döngüsü içinde tanımlanan async callback'lerde (`_on_progress`) döngü değişkenlerini varsayılan parametreyle (`_eng=eng_name`) bağla.
+- **RSA İmzalama Tipi:** `load_pem_private_key()` dönüşünü `isinstance(key, RSAPrivateKey)` ile daralt (Pyright uyumu).
+- **Google Ads API v23 & Erişim Düzeyi:** Eski `v18–v21` uç noktaları HTML 404 dönerek `resp.json()` hatası verir (`v23` + `_safe_json` kullan). Ayrıca Google Ads API erişim seviyesi artık Google Cloud Console'dan yönetilir; `KeywordPlanIdeaService` (`generateKeywordIdeas` / `generateKeywordHistoricalMetrics`) için Explorer yetmez, **Brand Verification + Basic Access** gerekir.
+
+## Frontend & UI
+- **Türkçe Locale + Tailwind `uppercase`:** `cmdk` gibi kapsayıcılarda `uppercase` sınıfını tüm `Command.Group` üzerine verme (URL yolları `/OVERVİEW` gibi bozulur); yalnızca başlığa (`[&_[cmdk-group-heading]]:uppercase`) uygula.
+- **SPA History Fallback:** Yeni bir üst düzey rota eklendiğinde `/api/*` veya `/ws/*` ile çakışmadığından emin ol.
+- **Obsidian Bases YAML:** `properties:` altında not alanları `note.` öneki ister; `sort` yönü büyük harf `ASC`/`DESC` olmalıdır.

@@ -1,0 +1,44 @@
+filters:
+  and:
+    - file.inFolder("02-Modules")
+    - 'file.ext == "md"'
+
+formulas:
+  source_count: 'if(source_files, source_files.length, 0)'
+
+properties:
+  note.title:
+    displayName: "Modül"
+  note.scope:
+    displayName: "Katman"
+  note.status:
+    displayName: "Durum"
+  note.last_verified:
+    displayName: "Son Doğrulama"
+  formula.source_count:
+    displayName: "Kaynak Dosya"
+
+views:
+  - type: table
+    name: "Tüm Modüller"
+    sort:
+      - property: file.name
+        direction: ASC
+    order:
+      - file.name
+      - title
+      - scope
+      - status
+      - formula.source_count
+      - last_verified
+
+  - type: cards
+    name: "Katmana Göre Kartlar"
+    groupBy:
+      property: scope
+      direction: ASC
+    order:
+      - file.name
+      - title
+      - status
+      - last_verified

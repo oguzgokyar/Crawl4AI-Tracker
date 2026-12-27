@@ -1,0 +1,369 @@
+"""End-to-end async API tests for Crawl4AI Tracker v2 (FastAPI + SQLite WAL + SPA routes)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from crawl4ai_tracker.adapters.engines.base import KeywordRankResult, SearchResultItem, SerpFeatures
+from crawl4ai_tracker.main import create_app
+from crawl4ai_tracker.modules.rankings import service as rankings_service
+from crawl4ai_tracker.modules.scheduler import service as scheduler_service
+
+
+@pytest.fixture
+async def api_client(tmp_path: Path):
+    db_file = tmp_path / "test_tracker.db"
+    app = create_app(
+        database_url=f"sqlite+aiosqlite:///{db_file.as_posix()}",
+        enable_scheduler=False,
+    )
+    async with app.router.lifespan_context(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+            yield client, app
+
+
+async def test_projects_rankings_matrix_and_exports(api_client) -> None:
+    client, app = api_client
+
+    # Create project
+    resp = await client.post(
+        "/api/v1/projects",
+        json={"domain": "https://www.Example.com/", "keywords": ["seo tool", "rank tracker"]},
+    )
+    assert resp.status_code == 201
+    proj = resp.json()
+    assert proj["domain"] == "example.com"
+    assert proj["keywords_count"] == 2
+
+    # Seed scan results directly via service layer
+    async with app.state.db.session_factory() as session:
+        await rankings_service.record_scan_results(
+            session,
+            domain="example.com",
+            engine="google",
+            device="desktop",
+            search_type="web",
+            location="tr",
+            language="tr",
+            max_rank=30,
+            results=[
+                KeywordRankResult(
+                    keyword="seo tool",
+                    engine="google",
+                    found=True,
+                    rank=3,
+                    url="https://example.com/seo-tool",
+                    title="SEO Tool",
+                    top_competitors=[
+                        SearchResultItem(rank=1, title="Comp 1", domain="comp1.com", url="https://comp1.com")
+                    ],
+                    total_results_checked=10,
+                    serp_features=SerpFeatures(ai_overview=True, featured_snippet=True),
+                ),
+                KeywordRankResult(
+                    keyword="rank tracker",
+                    engine="google",
+                    found=False,
+                    rank=None,
+                    url=None,
+                    title=None,
+                    top_competitors=[],
+                    total_results_checked=10,
+                ),
+            ],
+        )
+
+    # Rankings query
+    r_resp = await client.get("/api/v1/projects/example.com/rankings?engine=google&search_type=web")
+    assert r_resp.status_code == 200
+    r_data = r_resp.json()
+    assert r_data["top3_count"] == 1
+    assert r_data["ranked_count"] == 1
+    assert r_data["items"][0]["keyword"] == "seo tool"
+    assert r_data["items"][0]["serp_features"]["ai_overview"] is True
+
+    # Overview KPIs
+    ov = (await client.get("/api/v1/projects/example.com/overview")).json()
+    assert ov["project"]["top3_count"] == 1
+    assert ov["project"]["visibility_score"] > 0
+
+    # Cross-engine matrix
+    mat = (await client.get("/api/v1/projects/example.com/matrix?search_type=web")).json()
+    assert "google_desktop" in mat["slots"]
+    assert len(mat["rows"]) == 2
+
+    # Keyword detail
+    kd = (await client.get("/api/v1/projects/example.com/rankings/keyword?keyword=seo+tool")).json()
+    assert len(kd["latest_by_slot"]) == 1
+    assert kd["latest_by_slot"][0]["rank"] == 3
+
+    # CSV and Markdown exports
+    csv_resp = await client.get("/api/v1/projects/example.com/export/csv?engine=google")
+    assert csv_resp.status_code == 200
+    assert "seo tool" in csv_resp.text
+
+    md_resp = await client.get("/api/v1/projects/example.com/export/md?engine=google")
+    assert md_resp.status_code == 200
+    assert "# example.com" in md_resp.text
+
+
+async def test_keywords_vault_scheduler_and_indexnow(api_client) -> None:
+    client, app = api_client
+    await client.post("/api/v1/projects", json={"domain": "demo.io", "keywords": ["alpha"]})
+
+    # Keywords pool update
+    kw_resp = await client.put(
+        "/api/v1/projects/demo.io/keywords",
+        json={"keywords": ["alpha", "beta"], "excluded": ["gamma"]},
+    )
+    assert kw_resp.status_code == 200
+    assert kw_resp.json()["keywords"] == ["alpha", "beta"]
+    assert kw_resp.json()["excluded"] == ["gamma"]
+
+    # Schedule save + atomic claim
+    sched_resp = await client.put(
+        "/api/v1/projects/demo.io/schedule",
+        json={
+            "enabled": True,
+            "engine": "duckduckgo",
+            "device": "desktop",
+            "schedule_mode": "interval",
+            "interval_hours": 12,
+            "timezone": "Europe/Istanbul",
+            "weekdays": [0, 1, 2, 3, 4, 5, 6],
+            "window_enabled": False,
+        },
+    )
+    assert sched_resp.status_code == 200
+    assert sched_resp.json()["enabled"] is True
+
+    async with app.state.db.session_factory() as session:
+        claimed = await scheduler_service.claim_due_schedule(session)
+        assert claimed is not None
+        sched_out, token = claimed
+        assert sched_out.domain == "demo.io"
+        # Second claim must return None while claimed
+        assert await scheduler_service.claim_due_schedule(session) is None
+        await scheduler_service.finish_schedule(session, "demo.io", token, "completed")
+
+    # Vault create & mask
+    v_resp = await client.post(
+        "/api/v1/vault/secrets",
+        json={
+            "name": "Local LLM",
+            "provider": "cliproxy",
+            "payload": {"base_url": "http://127.0.0.1:8317/v1", "api_key": "sk-secret-value-1234"},
+        },
+    )
+    assert v_resp.status_code == 201
+    secret = v_resp.json()
+    assert "sk-secret-value-1234" not in str(secret["summary"])
+    assert secret["summary"]["has_api_key"] is True
+
+    # Domain integration mapping
+    int_resp = await client.put(
+        "/api/v1/projects/demo.io/integrations",
+        json={"llm_vault_id": secret["id"], "llm_model": "gpt-4o-mini"},
+    )
+    assert int_resp.status_code == 200
+    assert int_resp.json()["llm_vault_id"] == secret["id"]
+
+    # IndexNow key generation
+    in_resp = await client.get("/api/v1/projects/demo.io/indexnow/key")
+    assert in_resp.status_code == 200
+    assert len(in_resp.json()["api_key"]) == 32
+
+    # Google API Pool
+    gk_resp = await client.post(
+        "/api/v1/settings/google-keys",
+        json={"name": "Key 1", "api_key": "AIzaSyTest123456", "cx": "cx12345", "daily_limit": 100},
+    )
+    assert gk_resp.status_code == 201
+    pool = (await client.get("/api/v1/settings/google-keys")).json()
+    assert pool["total_keys"] == 1
+    assert pool["total_remaining"] == 100
+
+
+async def test_system_health_and_dedicated_spa_routes(api_client) -> None:
+    client, _ = api_client
+
+    meta = (await client.get("/api/v1/system/meta")).json()
+    engine_ids = [e["id"] for e in meta["engines"]]
+    assert {"google", "bing", "yandex", "duckduckgo"}.issubset(set(engine_ids))
+
+    health = (await client.get("/api/v1/system/health")).json()
+    assert "checks" in health
+
+    # Dedicated deep-link URLs must resolve cleanly via SPA history fallback (never 404)
+    for route in (
+        "/projects",
+        "/projects/betonax.com/overview",
+        "/projects/betonax.com/rankings?engine=google",
+        "/settings/vault",
+        "/settings/system",
+    ):
+        r = await client.get(route)
+        assert r.status_code == 200
+
+    # Unknown API paths must still return 404 JSON
+    missing = await client.get("/api/v1/does-not-exist")
+    assert missing.status_code == 404
+
+
+async def test_cliproxy_probe_relevance_scoring_and_matrix_ads(api_client, monkeypatch) -> None:
+    from crawl4ai_tracker.adapters.connectors.llm_relevance import parse_relevance_scores_json
+    from crawl4ai_tracker.modules.keywords import service as kw_service
+    from crawl4ai_tracker.modules.rankings import matrix_ads
+    from crawl4ai_tracker.modules.vault import router as vault_router
+
+    client, app = api_client
+
+    # Unit check for LLM relevance JSON parser
+    parsed = parse_relevance_scores_json(
+        '```json\n{"scores":[{"keyword":"mikro beton","score":10,"reason":"Ana ürün"},'
+        '{"keyword":"spam bahis","score":1,"reason":"Alakasız"}]}\n```'
+    )
+    assert parsed["mikro beton"]["score"] == 10
+    assert parsed["spam bahis"]["score"] == 1
+
+    # 1. Probe CLIProxyAPI models
+    async def fake_probe(base_url: str, api_key: str = "") -> list[dict[str, str]]:
+        assert "8317" in base_url
+        return [
+            {"id": "gemini-2.5-flash", "owned_by": "google"},
+            {"id": "gemini-2.5-pro", "owned_by": "google"},
+        ]
+
+    monkeypatch.setattr(vault_router, "probe_cliproxy_models", fake_probe)
+    probe_resp = await client.post(
+        "/api/v1/vault/cliproxy/probe-models",
+        json={"base_url": "http://127.0.0.1:8317/v1", "api_key": ""},
+    )
+    assert probe_resp.status_code == 200
+    assert probe_resp.json()["models"] == ["gemini-2.5-flash", "gemini-2.5-pro"]
+    assert probe_resp.json()["entries"][0]["owned_by"] == "google"
+
+    # Setup project, keywords, Vault secrets, and domain integrations
+    assert (await client.post("/api/v1/projects", json={"domain": "betonax.com"})).status_code == 201
+    await client.put(
+        "/api/v1/projects/betonax.com/keywords",
+        json={"keywords": ["mikro beton", "mikro çimento"], "excluded": []},
+    )
+    llm_secret = (
+        await client.post(
+            "/api/v1/vault/secrets",
+            json={
+                "name": "CLIProxy",
+                "provider": "cliproxy",
+                "payload": {
+                    "base_url": "http://127.0.0.1:8317/v1",
+                    "default_model": "gemini-2.5-flash",
+                },
+            },
+        )
+    ).json()
+    ads_secret = (
+        await client.post(
+            "/api/v1/vault/secrets",
+            json={
+                "name": "Ads",
+                "provider": "google_ads",
+                "payload": {"developer_token": "dev-tok-123"},
+            },
+        )
+    ).json()
+    await client.put(
+        "/api/v1/projects/betonax.com/integrations",
+        json={
+            "llm_vault_id": llm_secret["id"],
+            "llm_model": "gemini-2.5-flash",
+            "gads_vault_id": ads_secret["id"],
+            "gads_customer_id": "6709994651",
+        },
+    )
+
+    # Seed GSC discoveries and run LLM relevance scoring
+    async with app.state.db.session_factory() as session:
+        await kw_service._save_discoveries(
+            session,
+            "betonax.com",
+            "gsc",
+            [
+                {"keyword": "mikro beton", "metrics": {"clicks": 5, "impressions": 400}},
+                {"keyword": "betonr.space -beton888", "metrics": {"clicks": 4, "impressions": 1200}},
+            ],
+        )
+
+    async def fake_score(**kwargs) -> dict[str, object]:
+        return {
+            "model": "gemini-2.5-flash",
+            "batches_used": 1,
+            "pages_scanned": 2,
+            "scores": {
+                "mikro beton": {"score": 10, "reason": "Doğrudan ana ürün"},
+                "betonr.space -beton888": {"score": 1, "reason": "Spam bahis sorgusu"},
+            },
+        }
+
+    monkeypatch.setattr(kw_service, "score_keywords_relevance", fake_score)
+    rel_resp = await client.post(
+        "/api/v1/projects/betonax.com/keywords/discover/score-relevance",
+        json={"source": "gsc"},
+    )
+    assert rel_resp.status_code == 200
+    rel_body = rel_resp.json()
+    assert rel_body["scored_count"] == 2
+    by_kw = {d["keyword"]: d["metrics"] for d in rel_body["discoveries"]}
+    assert by_kw["mikro beton"]["relevance_score"] == 10
+    assert by_kw["betonr.space -beton888"]["relevance_score"] == 1
+
+    # Re-saving GSC metrics must preserve existing relevance scores
+    async with app.state.db.session_factory() as session:
+        await kw_service._save_discoveries(
+            session,
+            "betonax.com",
+            "gsc",
+            [{"keyword": "mikro beton", "metrics": {"clicks": 8, "impressions": 450}}],
+        )
+    discs = (
+        await client.get("/api/v1/projects/betonax.com/keywords/discoveries?source=gsc")
+    ).json()
+    refreshed_mb = next(d for d in discs if d["keyword"] == "mikro beton")
+    assert refreshed_mb["metrics"]["clicks"] == 8
+    assert refreshed_mb["metrics"]["relevance_score"] == 10
+
+    # 3. Matrix Google Ads live refresh
+    async def fake_hist(**kwargs) -> dict[str, dict[str, object]]:
+        return {
+            "mikro beton": {
+                "search_volume": 480,
+                "competition": "MEDIUM",
+                "competition_index": 55,
+                "cpc_low": 4.25,
+                "cpc_high": 15.8,
+            },
+            "mikro çimento": {
+                "search_volume": 390,
+                "competition": "HIGH",
+                "competition_index": 82,
+                "cpc_low": 2.99,
+                "cpc_high": 18.39,
+            },
+        }
+
+    monkeypatch.setattr(matrix_ads, "fetch_keyword_historical_metrics", fake_hist)
+    ref_resp = await client.post("/api/v1/projects/betonax.com/matrix/refresh-ads")
+    assert ref_resp.status_code == 200
+    assert ref_resp.json()["matched_count"] == 2
+
+    mat_resp = await client.get("/api/v1/projects/betonax.com/matrix")
+    assert mat_resp.status_code == 200
+    mat = mat_resp.json()
+    assert mat["ads_last_updated"] is not None
+    rows_by_kw = {r["keyword"]: r for r in mat["rows"]}
+    assert rows_by_kw["mikro beton"]["ads_metrics"]["search_volume"] == 480
+    assert rows_by_kw["mikro çimento"]["ads_metrics"]["cpc_high"] == 18.39

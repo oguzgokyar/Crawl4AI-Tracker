@@ -1,18 +1,2 @@
-# Core scraping stack
-# Crawl4AI drives a Playwright-managed Chromium for every search engine scan.
-crawl4ai>=0.9.3,<0.10
-# Playwright is pinned to a minor version: each release bundles a specific
-# Chromium build (1.62 -> chromium-1234). Install it with:
-#   python -m playwright install --with-deps chromium
-playwright>=1.62.0,<1.63
-
-# Web dashboard
-aiohttp>=3.9.0,<4
-beautifulsoup4>=4.12.0
-cryptography>=42.0.0
-pyyaml>=6.0
-rich>=13.7.0
-tzdata>=2024.1
-
-# Voice/TTS helpers used by the dashboard bridges
-edge-tts>=7.3
+# Installed via pyproject.toml (editable or standard package)
+-e .

@@ -1,0 +1,194 @@
+{
+  "nodes": [
+    {
+      "id": "1000000000000001",
+      "type": "group",
+      "x": -40,
+      "y": -40,
+      "width": 440,
+      "height": 620,
+      "label": "Frontend SPA (React 19 + TS + Vite)",
+      "color": "5"
+    },
+    {
+      "id": "1000000000000002",
+      "type": "group",
+      "x": 480,
+      "y": -40,
+      "width": 520,
+      "height": 620,
+      "label": "FastAPI Backend (Vertical Slices)",
+      "color": "6"
+    },
+    {
+      "id": "1000000000000003",
+      "type": "group",
+      "x": 1080,
+      "y": -40,
+      "width": 380,
+      "height": 620,
+      "label": "Adapters & Persistence",
+      "color": "4"
+    },
+    {
+      "id": "2000000000000001",
+      "type": "text",
+      "x": 0,
+      "y": 10,
+      "width": 360,
+      "height": 140,
+      "text": "## AdminShell & Router\n- Özel URL rotaları (`/projects/:domain/...`)\n- `⌘K` CommandMenu\n- `LiveScanDrawer` (WS)\n- Dark / Light Tema"
+    },
+    {
+      "id": "2000000000000002",
+      "type": "text",
+      "x": 0,
+      "y": 190,
+      "width": 360,
+      "height": 150,
+      "text": "## Feature Pages (15 Sayfa)\n- Overview, Rankings, Matrix\n- Scanner, Keywords, Discovery\n- Scheduler, IndexNow, Backlinks\n- Vault, API Pool, System Doctor"
+    },
+    {
+      "id": "2000000000000003",
+      "type": "text",
+      "x": 0,
+      "y": 380,
+      "width": 360,
+      "height": 160,
+      "text": "## Typed API & Stores\n- `schema.d.ts` (OpenAPI 3.1 codegen)\n- TanStack Query v5 + TanStack Table v8\n- Zustand (`workspace`, `liveScan`)"
+    },
+    {
+      "id": "3000000000000001",
+      "type": "text",
+      "x": 520,
+      "y": 10,
+      "width": 440,
+      "height": 120,
+      "text": "## main.py & EventBus\n- REST `/api/v1/*` + Swagger `/api/docs`\n- WebSocket `/ws/events`\n- SPA Static + History Fallback (`web/dist`)"
+    },
+    {
+      "id": "3000000000000002",
+      "type": "text",
+      "x": 520,
+      "y": 170,
+      "width": 205,
+      "height": 170,
+      "text": "## Çekirdek SEO\n- `projects`\n- `rankings`\n- `scanner` (State Machine)\n- `keywords`"
+    },
+    {
+      "id": "3000000000000003",
+      "type": "text",
+      "x": 755,
+      "y": 170,
+      "width": 205,
+      "height": 170,
+      "text": "## Otomasyon & Araçlar\n- `scheduler` (Atomic DB)\n- `indexnow`\n- `backlinks`\n- `vault` & `system`"
+    },
+    {
+      "id": "3000000000000004",
+      "type": "text",
+      "x": 520,
+      "y": 380,
+      "width": 440,
+      "height": 160,
+      "text": "## Core Altyapı (`core/`)\n- `config.py` (Pydantic Settings)\n- `database.py` (Async SQLAlchemy + WAL)\n- `security.py` (Fernet VaultCrypto)\n- `exceptions.py` (Standart JSON Hata Zarfı)"
+    },
+    {
+      "id": "4000000000000001",
+      "type": "text",
+      "x": 1120,
+      "y": 10,
+      "width": 300,
+      "height": 150,
+      "text": "## Search Engines\n`@register_engine`\n- Google · Bing\n- Yandex · DuckDuckGo"
+    },
+    {
+      "id": "4000000000000002",
+      "type": "text",
+      "x": 1120,
+      "y": 200,
+      "width": 300,
+      "height": 150,
+      "text": "## Browser & Connectors\n- Embedded Playwright / Server CDP\n- Google API Pool + Session Checker\n- GSC · GA4 · Google Ads · CLIProxy LLM"
+    },
+    {
+      "id": "4000000000000003",
+      "type": "text",
+      "x": 1120,
+      "y": 390,
+      "width": 300,
+      "height": 150,
+      "text": "## SQLite (WAL Mode)\n- Tek Veri Kaynağı (`seo_tracker.db`)\n- 13 Tablo + Bileşik İndeksler\n- Alembic Şema Migrasyonları"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e000000000000001",
+      "fromNode": "2000000000000001",
+      "fromSide": "bottom",
+      "toNode": "2000000000000002",
+      "toSide": "top",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e000000000000002",
+      "fromNode": "2000000000000002",
+      "fromSide": "bottom",
+      "toNode": "2000000000000003",
+      "toSide": "top",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e000000000000003",
+      "fromNode": "2000000000000003",
+      "fromSide": "right",
+      "toNode": "3000000000000001",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "REST + WS"
+    },
+    {
+      "id": "e000000000000004",
+      "fromNode": "3000000000000001",
+      "fromSide": "bottom",
+      "toNode": "3000000000000002",
+      "toSide": "top",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e000000000000005",
+      "fromNode": "3000000000000001",
+      "fromSide": "bottom",
+      "toNode": "3000000000000003",
+      "toSide": "top",
+      "toEnd": "arrow"
+    },
+    {
+      "id": "e000000000000006",
+      "fromNode": "3000000000000002",
+      "fromSide": "right",
+      "toNode": "4000000000000001",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "SERP Parse"
+    },
+    {
+      "id": "e000000000000007",
+      "fromNode": "3000000000000002",
+      "fromSide": "right",
+      "toNode": "4000000000000002",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "Crawl4AI / Connectors"
+    },
+    {
+      "id": "e000000000000008",
+      "fromNode": "3000000000000004",
+      "fromSide": "right",
+      "toNode": "4000000000000003",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "AsyncSession"
+    }
+  ]
+}

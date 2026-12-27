@@ -1,0 +1,36 @@
+---
+id: mod-system
+title: System Meta, Doctor & Migration Modülü
+type: module
+status: active
+scope: backend+frontend
+tags:
+  - module
+  - system
+  - diagnostics
+source_files:
+  - src/crawl4ai_tracker/modules/system/router.py
+  - src/crawl4ai_tracker/modules/system/service.py
+  - src/crawl4ai_tracker/modules/system/schemas.py
+  - src/crawl4ai_tracker/cli.py
+  - web/src/features/settings/SystemHealthPage.tsx
+depends_on:
+  - "[[adapters]]"
+  - "[[data-model]]"
+last_verified: 2026-12-27
+---
+
+# System Meta & Doctor
+
+## Sorumluluk
+Kayıtlı arama motorları/cihaz/konum meta verilerini (`/system/meta`), paket + Playwright Chromium + SQLite WAL sağlık kontrollerini (`/system/health`) ve isteğe bağlı eski rapor içe aktarımını (`/system/migrate-legacy`) sunar.
+
+## Kritik Değişmezler (Invariants)
+- `GET /api/v1/system/meta` motor listesini `@register_engine` kayıt defterinden dinamik okur; yeni motor eklendiğinde elle güncelleme gerekmez.
+- CLI `crawl4ai-tracker doctor --quick` Docker `HEALTHCHECK` komutu olarak kullanılır; çıkış kodu `0` sağlıklı, `1` eksik demektir.
+
+## Yüzeyler
+- **API:** `GET /api/v1/system/meta`, `GET /api/v1/system/health`, `POST /api/v1/system/migrate-legacy`
+- **CLI:** `crawl4ai-tracker serve | doctor | migrate-legacy | export-openapi`
+- **Özel URL:** `/settings/system`
+- **Test:** `tests/test_api_v2.py`

@@ -1,145 +1,53 @@
-# Crawl4AI Tracker
+# Crawl4AI Tracker v2
 
-Google, Bing, Yandex ve DuckDuckGo için Python tabanlı SEO sıralama takip aracı.
-Tüm aramalar **[Crawl4AI](https://github.com/unclecode/crawl4ai)** ile, **Playwright**'ın yönettiği **Chromium** üzerinden yapılır.
+Google, Bing, Yandex ve DuckDuckGo için modern, modüler, yüksek performanslı SEO sıralama takip ve SERP analiz platformu.
 
-## Özellikler
+## Mimari Özeti
 
-- AioHTTP web paneli ve canlı tarama durum akışı (WebSocket)
-- Masaüstü / mobil sıralama takibi
-- Web, görsel, video ve alışveriş arama kanalları
-- Alan adı ve anahtar kelime havuzu yönetimi
-- Saat dilimi ve çalışma penceresi destekli zamanlayıcı
-- SQLite tabanlı kayıt ve geçmiş raporlar
-- IndexNow gönderimleri ve Backlink Pilot modülleri
-- noVNC / CDP üzerinden manuel Google CAPTCHA çözümü (sunucu modu)
+- **Backend (`src/crawl4ai_tracker/`):** FastAPI + Pydantic v2 + Async SQLite (WAL / SQLAlchemy 2.0 + Alembic) + WebSocket canlı olay akışı (`/ws/events`) + OpenAPI 3.1 (`/api/docs`).
+- **Frontend (`web/`):** React 19 + TypeScript (strict) + Vite 6 + Tailwind CSS v4 + TanStack Query / Table + Recharts + `⌘K` komut paleti + Koyu/Açık tema.
+- **Özel URL Rotaları:** Her proje ve sistem ekranı kendi kalıcı, paylaşılabilir linkine sahiptir (`/projects/:domain/overview`, `/rankings`, `/matrix`, `/scan`, `/keywords`, `/keywords/discover`, `/scheduler`, `/indexnow`, `/backlinks`, `/integrations`, `/schedules`, `/settings/vault`, `/settings/api-pool`, `/settings/system`).
+- **AI-Native DX & Knowledge Vault:** [AGENTS.md](AGENTS.md) mimari anayasası, Obsidian uyumlu proje hafıza kasası (`vault/` — modül kartları, ADR'ler, playbook'lar, `known-pitfalls.md`, `.base` tabloları ve `architecture.canvas`), OpenAPI → TypeScript kontrat üretimi (`pnpm --dir web run gen:api`) ve 6 aşamalı doğrulama (`scripts/check.ps1`).
 
-## Teknoloji ve tarayıcı entegrasyonu
+## Hızlı Başlangıç
 
-| Bileşen | Sürüm | Görev |
-|---|---|---|
-| Crawl4AI | `>=0.9.3,<0.10` | Arama sonucu sayfalarını tarayıcıyla açar, HTML'i çıkarır |
-| Playwright | `>=1.62,<1.63` | Chromium'u başlatır ve yönetir |
-| Chromium | Playwright 1.62 build'i (`chromium-1234`) | Headless tarayıcı. `python -m playwright install chromium` ile kurulur |
-| aiohttp | `>=3.9` | Web paneli |
+### 1) Lokal / Vitrin Çalıştırma (Önerilen)
 
-Playwright minör sürümde sabitlenmiştir, çünkü her Playwright sürümü belirli bir Chromium build'i bekler.
+```powershell
+# Bağımlılıkları kur
+uv sync --extra dev
+pnpm --dir web install
+pnpm --dir web run build
 
-### İki çalışma modu (otomatik seçilir)
+# Paneli başlat (http://127.0.0.1:8080)
+uv run python vitrin_run.py
+```
 
-| | **Gömülü mod** (GitHub kurulumları, Docker, Windows/macOS) | **Sunucu modu** (ortak tarayıcı altyapısı olan host) |
-|---|---|---|
-| Ne zaman | `browser_lifecycle.py` bulunamazsa | `SEO_SHARED_SCRIPTS_DIR` (varsayılan `/opt/data/scripts`) içinde `browser_lifecycle.py` varsa |
-| Chromium | Projenin kendi Playwright Chromium'u (Crawl4AI başlatır, tarama bitince kapatır) | Projeler arasında paylaşılan Chromium (`/opt/data/browsers`, CDP `:9223`) |
-| Google | Headless + kalıcı profil (`$SEO_DATA_DIR/chrome_profile_seo`) | Paylaşılan CDP tarayıcısı + noVNC ile CAPTCHA çözümü |
-| Ek gereksinim | Yok | Host'taki ortak tarayıcı servisleri |
+### 2) Geliştirme Modu (Backend + Frontend HMR)
 
-Modu zorlamak için: `SEO_BROWSER_MODE=embedded` veya `SEO_BROWSER_MODE=server`. Seçim mantığı: [`browser_runtime.py`](browser_runtime.py).
+```powershell
+# Terminal 1: FastAPI backend (:8080)
+uv run crawl4ai-tracker serve --reload
 
-## Kurulum
+# Terminal 2: Vite dev server (:5173 -> /api ve /ws otomatik :8080'e proxylenir)
+pnpm --dir web run dev
+```
 
-> Klasör adı **`seo_rank_tracker`** olmalıdır (Python paket adı). Clone komutlarında bunu belirtin.
-
-### 1) Docker (önerilen, her platform)
+### 3) Docker
 
 ```bash
-git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker
-cd seo_rank_tracker
-cp .env.example .env        # isteğe bağlı
 docker compose up -d --build
 ```
 
-Panel: http://localhost:8080. Veriler (DB, raporlar, profil) `./data` klasöründe kalır.
-İmaj, `mcr.microsoft.com/playwright/python:v1.62.0-noble` tabanını kullanır: Chromium ve gereken sistem kütüphaneleri içinde gelir.
+## CLI Komutları
 
-### 2) Linux / macOS
+- `uv run crawl4ai-tracker serve --host 127.0.0.1 --port 8080` — Web panelini başlatır.
+- `uv run crawl4ai-tracker doctor --quick` — Paket, Playwright Chromium ve SQLite WAL sağlık kontrolü.
+- `uv run crawl4ai-tracker migrate-legacy` — Eski `reports/<domain>/*` JSON/TXT dosyalarını SQLite'a aktarır.
+- `uv run crawl4ai-tracker export-openapi` — OpenAPI 3.1 şemasını `web/openapi.json` olarak dışa aktarır.
 
-```bash
-git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker
-cd seo_rank_tracker
-./scripts/install.sh          # venv + requirements + Playwright Chromium + crawl4ai-setup + doctor
-./run.sh                      # http://localhost:8080
-```
-
-`install.sh`, Linux'ta Chromium'un sistem kütüphanelerini de kurar (`playwright install --with-deps chromium`; root veya sudo ister). Kütüphaneler zaten kuruluysa ya da sudo yoksa: `./scripts/install.sh --no-deps`.
-
-### 3) Windows (PowerShell)
+## Doğrulama (Lint + Test + Tip Kontrolü + Build)
 
 ```powershell
-git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git seo_rank_tracker
-cd seo_rank_tracker
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-cd ..; .\seo_rank_tracker\.venv\Scripts\python.exe -m seo_rank_tracker.dashboard 8080
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 ```
-
-### Elle kurulum (adım adım)
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-python -m playwright install --with-deps chromium   # Chromium + sistem kütüphaneleri
-crawl4ai-setup                                       # Crawl4AI kurulum sonrası ayarları
-cd .. && python -m seo_rank_tracker.doctor           # sağlık kontrolü
-python -m seo_rank_tracker.dashboard 8080
-```
-
-## Sağlık kontrolü
-
-```bash
-cd ..   # seo_rank_tracker klasörünün üstü
-python -m seo_rank_tracker.doctor          # paketler + Chromium + gerçek headless tarama
-python -m seo_rank_tracker.doctor --quick  # yalnızca paket ve Chromium varlığı
-```
-
-Örnek çıktı:
-
-```
-✅ Tarayıcı modu: embedded (profil: .../seo_rank_tracker/data/chrome_profile_seo)
-✅ crawl4ai 0.9.3
-✅ playwright 1.62.0
-✅ Chromium: ~/.cache/ms-playwright/chromium-1234
-✅ Crawl4AI + Chromium gerçek tarama (example.com)
-✅ Kurulum sağlıklı.
-```
-
-Çıkış kodu 0 ise kurulum sağlıklıdır. Docker `HEALTHCHECK` ve GitHub Actions da bu kontrolü kullanır.
-
-## Ortam değişkenleri
-
-Tümü isteğe bağlıdır. Şablon: [`.env.example`](.env.example).
-
-| Değişken | Varsayılan | Açıklama |
-|---|---|---|
-| `SEO_BROWSER_MODE` | otomatik | `embedded` / `server` |
-| `SEO_DATA_DIR` | `./data` | Gömülü modda Chromium profili |
-| `PLAYWRIGHT_BROWSERS_PATH` | Playwright önbelleği | Özel Chromium dizini (doğru build yoksa yok sayılır) |
-| `SEO_SHARED_SCRIPTS_DIR` | `/opt/data/scripts` | Sunucu modu: ortak `browser_lifecycle.py` konumu |
-| `SEO_SHARED_BROWSERS_DIR` | `/opt/data/browsers` | Sunucu modu: ortak Playwright tarayıcıları |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS` | — | CAPTCHA bildirimleri |
-
-## Kullanım
-
-- Web paneli: `python -m seo_rank_tracker.dashboard 8080` (veya `./run.sh`)
-- Komut satırı: `python -m seo_rank_tracker.main --help`
-- Testler: `pip install -r requirements-dev.txt && python -m pytest -q tests/test_browser_runtime.py`
-
-## Sorun giderme
-
-| Belirti | Çözüm |
-|---|---|
-| `Chromium bulunamadı` | `python -m playwright install chromium` |
-| `error while loading shared libraries` / tarayıcı açılmıyor (Linux) | `sudo python -m playwright install-deps chromium` |
-| Docker'da Chromium çöküyor | `shm_size: 1gb` (compose'ta hazır) |
-| `No module named seo_rank_tracker` | Klasör adını `seo_rank_tracker` yapın ve komutları onun **üst** klasöründen çalıştırın |
-| Google sonuçları `⛔ CAPTCHA` | Gömülü modda Google bot koruması tetiklenebilir. Daha düşük hız/aralık kullanın veya Bing/Yandex/DuckDuckGo ile tarayın. Sunucu modunda noVNC ile çözülür |
-
-## Güvenlik ve kapsam
-
-Aşağıdakiler bilerek sürüm kontrolü dışında tutulur:
-
-- SSH private key'leri, `.env`, bridge secret ve kimlik bilgileri
-- SQLite veritabanları, oturum / çerez dosyaları
-- Müşteri raporları, sıralama geçmişi, anahtar kelimeler ve proje zamanlamaları
-- Tarayıcı profilleri (`data/`, `chrome_profile*`), yedekler ve günlükler
-
-`host_bridges.py` ve `proxies_and_tools.py` içindeki bazı panel köprüleri (Canva, TikTok, dosya yöneticisi vb.) yalnızca kaynak sunucudaki servislerle çalışır. Başka kurulumlarda bu sekmeler işlevsizdir, ancak sıralama takibini etkilemez. Paneli internete açmadan önce kimlik doğrulama ve erişim kontrolü ekleyin.

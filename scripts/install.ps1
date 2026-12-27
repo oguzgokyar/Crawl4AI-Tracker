@@ -1,33 +1,36 @@
-﻿# Crawl4AI Tracker - one-shot installer (Windows PowerShell).
-#
-#   git clone https://github.com/oguzgokyar/Crawl4AI-Tracker.git
-#   cd Crawl4AI-Tracker; powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+﻿# Crawl4AI Tracker v2 - one-shot installer (Windows PowerShell)
 param([string]$Python = "python")
 $ErrorActionPreference = "Stop"
 
 $ProjectDir = Split-Path -Parent $PSScriptRoot
-
-$Venv = Join-Path $ProjectDir ".venv"
-if (-not (Test-Path (Join-Path $Venv "Scripts\python.exe"))) {
-    Write-Host "▶ Sanal ortam oluşturuluyor: $Venv"
-    & $Python -m venv $Venv
+Push-Location $ProjectDir
+try {
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        Write-Host "▶ uv ile Python ortamı ve paketler kuruluyor..."
+        uv sync
+        Write-Host "▶ Playwright Chromium kuruluyor..."
+        uv run python -m playwright install chromium
+        uv run crawl4ai-setup 2>$null
+        if (Get-Command pnpm.cmd -ErrorAction SilentlyContinue) {
+            Write-Host "▶ Frontend (React + Vite) derleniyor..."
+            pnpm.cmd --dir web install
+            pnpm.cmd --dir web run build
+        }
+        Write-Host "▶ Sağlık kontrolü..."
+        uv run crawl4ai-tracker doctor --quick
+        Write-Host "`n✅ Kurulum tamam. Başlatmak için: uv run python vitrin_run.py"
+    } else {
+        $Venv = Join-Path $ProjectDir ".venv"
+        if (-not (Test-Path (Join-Path $Venv "Scripts\python.exe"))) {
+            & $Python -m venv $Venv
+        }
+        $Py = Join-Path $Venv "Scripts\python.exe"
+        & $Py -m pip install --upgrade pip wheel | Out-Null
+        & $Py -m pip install -e $ProjectDir
+        & $Py -m playwright install chromium
+        & (Join-Path $Venv "Scripts\crawl4ai-tracker.exe") doctor --quick
+        Write-Host "`n✅ Kurulum tamam. Başlatmak için: & '$Py' '$ProjectDir\vitrin_run.py' 8080"
+    }
+} finally {
+    Pop-Location
 }
-$Py = Join-Path $Venv "Scripts\python.exe"
-
-Write-Host "▶ Python paketleri (Crawl4AI, Playwright, ...)"
-& $Py -m pip install --upgrade pip wheel | Out-Null
-& $Py -m pip install -r (Join-Path $ProjectDir "requirements.txt")
-
-Write-Host "▶ Playwright Chromium kuruluyor"
-& $Py -m playwright install chromium
-
-Write-Host "▶ Crawl4AI kurulum sonrası ayarlar"
-$Crawl4aiSetup = Join-Path $Venv "Scripts\crawl4ai-setup.exe"
-if (Test-Path $Crawl4aiSetup) {
-    & $Crawl4aiSetup
-}
-
-Write-Host "▶ Sağlık kontrolü"
-& $Py (Join-Path $ProjectDir "doctor.py")
-
-Write-Host "`n✅ Kurulum tamam. Panel: & '$Py' '$ProjectDir\vitrin_run.py' 8080"

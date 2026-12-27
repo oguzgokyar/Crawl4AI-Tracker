@@ -1,0 +1,27 @@
+filters:
+  and:
+    - file.inFolder("03-Decisions")
+    - 'file.ext == "md"'
+
+properties:
+  note.title:
+    displayName: "Karar Başlığı"
+  note.status:
+    displayName: "Durum"
+  note.scope:
+    displayName: "Etki Alanı"
+  note.last_verified:
+    displayName: "Tarih"
+
+views:
+  - type: table
+    name: "Mimari Kararlar (ADR)"
+    sort:
+      - property: file.name
+        direction: ASC
+    order:
+      - file.name
+      - title
+      - status
+      - scope
+      - last_verified

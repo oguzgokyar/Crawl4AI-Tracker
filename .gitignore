@@ -50,3 +50,15 @@ htmlcov/
 .DS_Store
 chrome_profile*/
 screenshots/
+
+# Frontend build & dependencies
+web/node_modules/
+web/dist/
+web/openapi.json
+
+# Obsidian local workspace state (keep vault notes/bases/canvas tracked in Git)
+vault/.obsidian/workspace*.json
+vault/.obsidian/cache
+vault/.trash/
+
+
