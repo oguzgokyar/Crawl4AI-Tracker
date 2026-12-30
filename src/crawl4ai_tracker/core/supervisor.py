@@ -152,6 +152,7 @@ def _build_worker_env(
 ) -> tuple[dict[str, str], str | None]:
     env = os.environ.copy()
     env["SEO_SUPERVISED"] = "1"
+    env.setdefault("FORWARDED_ALLOW_IPS", "*")
     if base_deps_hash and not env.get("SEO_DEPS_HASH"):
         env["SEO_DEPS_HASH"] = base_deps_hash
 
@@ -204,8 +205,6 @@ def run_supervised_server(host: str = "0.0.0.0", port: int = 8080) -> int:
         "--port",
         str(port),
         "--proxy-headers",
-        "--forwarded-allow-ips",
-        "*",
         "--log-level",
         "info",
     ]

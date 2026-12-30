@@ -24,6 +24,7 @@ last_verified: 2026-12-27
 ## Ortam & Araçlar (Windows / PowerShell)
 - **PowerShell 5.1 ExecutionPolicy:** `pnpm` yerine `pnpm.cmd` çalıştırın; `&&` yerine `; if ($LASTEXITCODE -eq 0)` kullanın.
 - **PowerShell Native Exit Code:** `$ErrorActionPreference = "Stop"` harici komutların (ruff, pytest, pnpm) hata kodunu durdurmaz; `scripts/check.ps1` içindeki `Invoke-Checked` gibi `$LASTEXITCODE` kontrolü şarttır.
+- **Windows Click Wildcard Expansion (`python -m uvicorn --forwarded-allow-ips *`):** Click 8+ Windows'ta varsayılan `windows_expand_args=True` ile CLI argümanlarındaki `*` karakterini mevcut dizindeki tüm dosyalara genişletir ve `uvicorn` `Got unexpected extra arguments` ile çöker. `supervisor.py` içinde CLI bayrağı yerine ortam değişkeni (`FORWARDED_ALLOW_IPS=*`) kullan.
 - **pnpm v11/v12 Build Scripts:** `esbuild` ve `@tailwindcss/oxide` izinleri `web/package.json` içinde değil `web/pnpm-workspace.yaml` altında `allowBuilds:` olarak tanımlanır.
 
 ## Backend & Python
