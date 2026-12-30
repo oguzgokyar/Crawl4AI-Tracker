@@ -114,5 +114,17 @@ def export_openapi(
     console.print(f"[green]OpenAPI şeması dışa aktarıldı:[/green] {output}")
 
 
+@app.command()
+def mcp(
+    database_url: str | None = typer.Option(
+        None, "--database-url", help="Optional SQLAlchemy SQLite database URL override"
+    ),
+) -> None:
+    """Start Crawl4AI Tracker MCP server over stdio for local AI agents (Claude, Cursor, etc.)."""
+    from .modules.agent_api.mcp_server import run_stdio_mcp
+
+    run_stdio_mcp(database_url=database_url)
+
+
 if __name__ == "__main__":
     app()

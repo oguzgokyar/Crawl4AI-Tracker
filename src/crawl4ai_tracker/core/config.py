@@ -61,6 +61,15 @@ class Settings(BaseSettings):
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_allowed_users: str = Field(default="", alias="TELEGRAM_ALLOWED_USERS")
 
+    agent_api_key: str = Field(default="", alias="SEO_AGENT_API_KEY")
+    agent_readonly_key: str = Field(default="", alias="SEO_AGENT_READONLY_KEY")
+    agent_allowed_hosts: str = Field(default="", alias="SEO_AGENT_ALLOWED_HOSTS")
+    agent_rate_limit_rpm: int = Field(default=60, alias="SEO_AGENT_RATE_LIMIT_RPM")
+    agent_expensive_rpm: int = Field(default=15, alias="SEO_AGENT_EXPENSIVE_RPM")
+    agent_serp_cache_ttl: int = Field(default=14400, alias="SEO_AGENT_SERP_CACHE_TTL")
+    agent_analytics_cache_ttl: int = Field(default=1800, alias="SEO_AGENT_ANALYTICS_CACHE_TTL")
+    agent_ads_metrics_cache_ttl: int = Field(default=604800, alias="SEO_AGENT_ADS_METRICS_CACHE_TTL")
+
     github_repo: str = Field(
         default="oguzgokyar/Crawl4AI-Tracker", alias="SEO_GITHUB_REPO"
     )

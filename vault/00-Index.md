@@ -32,7 +32,7 @@ last_verified: 2026-12-27
 - [[projects|Projects & Overview]] · [[rankings|Rankings & Matrix]] · [[scanner|Live Scanner & CAPTCHA]]
 - [[keywords|Keywords & Discovery]] · [[scheduler|Timezone Scheduler]] · [[indexnow|IndexNow]]
 - [[backlinks|Backlink Pilot]] · [[credential-vault|Credential Vault & API Pool]] · [[system|System & Doctor]]
-- [[adapters|Engines, Browser & Connectors]]
+- [[agent_api|Agent Data API & MCP Gateway]] · [[adapters|Engines, Browser & Connectors]]
 
 ## 3. Mimari Kararlar (ADR)
 - [[ADR-001-fastapi-async-sqlite-wal]]
@@ -40,6 +40,7 @@ last_verified: 2026-12-27
 - [[ADR-003-pure-seo-scope-no-auth]]
 - [[ADR-004-contract-first-openapi]]
 - [[ADR-005-self-update-overlay]]
+- [[ADR-006-agent-api-and-mcp-gateway]]
 
 ## 4. Uygulama Reçeteleri (`04-Playbooks/`)
 - [[add-search-engine|Yeni Arama Motoru Ekleme]]

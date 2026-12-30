@@ -1087,6 +1087,350 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Agent Guide
+         * @description Dynamic machine-readable guide & MCP config using the live domain/IP of this server.
+         */
+        get: operations["agent_guide_api_v1_agent_guide_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent System Status */
+        get: operations["agent_system_status_api_v1_agent_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent List Projects */
+        get: operations["agent_list_projects_api_v1_agent_projects_get"];
+        put?: never;
+        /** Agent Create Project */
+        post: operations["agent_create_project_api_v1_agent_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/projects/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Agent Delete Project */
+        delete: operations["agent_delete_project_api_v1_agent_projects__domain__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/brands/{domain}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Brand Summary */
+        get: operations["agent_brand_summary_api_v1_agent_brands__domain__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/brands/{domain}/movers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Brand Movers */
+        get: operations["agent_brand_movers_api_v1_agent_brands__domain__movers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/brands/{domain}/keyword": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Brand Keyword */
+        get: operations["agent_brand_keyword_api_v1_agent_brands__domain__keyword_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/brands/{domain}/refresh-ads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Refresh Brand Ads */
+        post: operations["agent_refresh_brand_ads_api_v1_agent_brands__domain__refresh_ads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/serp/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Serp Query */
+        post: operations["agent_serp_query_api_v1_agent_serp_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/serp/keyword-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Keyword Metrics */
+        post: operations["agent_keyword_metrics_api_v1_agent_serp_keyword_metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/content-brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Content Brief */
+        post: operations["agent_content_brief_api_v1_agent_content_brief_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/integrations/{domain}/gsc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Query Gsc */
+        post: operations["agent_query_gsc_api_v1_agent_integrations__domain__gsc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/integrations/{domain}/ga4": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Query Ga4 */
+        post: operations["agent_query_ga4_api_v1_agent_integrations__domain__ga4_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/integrations/{domain}/google-ads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Query Google Ads */
+        post: operations["agent_query_google_ads_api_v1_agent_integrations__domain__google_ads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/brands/{domain}/keywords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Keywords Action */
+        post: operations["agent_keywords_action_api_v1_agent_brands__domain__keywords_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/scanner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Scanner Action */
+        post: operations["agent_scanner_action_api_v1_agent_scanner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Get Schedules */
+        get: operations["agent_get_schedules_api_v1_agent_schedules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/schedules/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Agent Update Schedule */
+        put: operations["agent_update_schedule_api_v1_agent_schedules__domain__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/brands/{domain}/indexnow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Indexnow Action */
+        post: operations["agent_indexnow_action_api_v1_agent_brands__domain__indexnow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/backlinks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Backlinks Action */
+        post: operations["agent_backlinks_action_api_v1_agent_backlinks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1099,6 +1443,499 @@ export interface components {
             engine: string;
             /** Device */
             device: string;
+        };
+        /** AgentBacklinksActionRequest */
+        AgentBacklinksActionRequest: {
+            /**
+             * Action
+             * @default profile
+             * @enum {string}
+             */
+            action: "profile" | "save_profile" | "targets" | "submit" | "history";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Long Description
+             * @default
+             */
+            long_description: string;
+            /**
+             * Email
+             * @default
+             */
+            email: string;
+            /** Categories */
+            categories?: string[];
+            /** Site Name */
+            site_name?: string | null;
+            /** Target Url */
+            target_url?: string | null;
+        };
+        /** AgentContentBriefRequest */
+        AgentContentBriefRequest: {
+            /** Domain */
+            domain: string;
+            /** Keyword */
+            keyword: string;
+            /**
+             * Location
+             * @default tr
+             */
+            location: string;
+            /**
+             * Language
+             * @default tr
+             */
+            language: string;
+            /**
+             * Serp Limit
+             * @default 10
+             */
+            serp_limit: number;
+            /**
+             * Gsc Days
+             * @default 28
+             */
+            gsc_days: number;
+            /**
+             * Include Serp
+             * @default true
+             */
+            include_serp: boolean;
+            /**
+             * Include Gsc
+             * @default true
+             */
+            include_gsc: boolean;
+            /**
+             * Include Ads
+             * @default true
+             */
+            include_ads: boolean;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
+        /** AgentGa4QueryRequest */
+        AgentGa4QueryRequest: {
+            /**
+             * Report
+             * @default organic_landing_pages
+             * @enum {string}
+             */
+            report: "overview" | "organic_landing_pages" | "channels" | "site_search" | "top_pages";
+            /**
+             * Days
+             * @default 28
+             */
+            days: number;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
+        /** AgentGoogleAdsQueryRequest */
+        AgentGoogleAdsQueryRequest: {
+            /**
+             * Report
+             * @default search_terms
+             * @enum {string}
+             */
+            report: "search_terms" | "campaigns" | "keyword_ideas";
+            /**
+             * Days
+             * @default 30
+             */
+            days: number;
+            /**
+             * Limit
+             * @default 100
+             */
+            limit: number;
+            /** Seed Keywords */
+            seed_keywords?: string[];
+            /** Domain Url */
+            domain_url?: string | null;
+            /**
+             * Location
+             * @default tr
+             */
+            location: string;
+            /**
+             * Language
+             * @default tr
+             */
+            language: string;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
+        /** AgentGscQueryRequest */
+        AgentGscQueryRequest: {
+            /**
+             * Days
+             * @default 28
+             */
+            days: number;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Dimensions */
+            dimensions?: string[];
+            /** Query Contains */
+            query_contains?: string | null;
+            /** Page Contains */
+            page_contains?: string | null;
+            /**
+             * Limit
+             * @default 100
+             */
+            limit: number;
+            /**
+             * Compare Previous
+             * @default false
+             */
+            compare_previous: boolean;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
+        /** AgentIndexNowActionRequest */
+        AgentIndexNowActionRequest: {
+            /**
+             * Action
+             * @default status
+             * @enum {string}
+             */
+            action: "status" | "verify" | "parse_sitemap" | "submit" | "history";
+            /** Sitemap Url */
+            sitemap_url?: string | null;
+            /** Urls */
+            urls?: string[];
+        };
+        /** AgentKeywordMetricsRequest */
+        AgentKeywordMetricsRequest: {
+            /** Keywords */
+            keywords: string[];
+            /** Domain */
+            domain?: string | null;
+            /**
+             * Location
+             * @default tr
+             */
+            location: string;
+            /**
+             * Language
+             * @default tr
+             */
+            language: string;
+            /**
+             * Include Ideas
+             * @default false
+             */
+            include_ideas: boolean;
+            /**
+             * Ideas Limit
+             * @default 30
+             */
+            ideas_limit: number;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
+        /** AgentKeywordsActionRequest */
+        AgentKeywordsActionRequest: {
+            /**
+             * Action
+             * @default get
+             * @enum {string}
+             */
+            action: "get" | "save" | "discover_gsc" | "discover_ga4" | "discover_ads" | "discover_llm" | "score_relevance" | "list_discoveries" | "apply_discoveries";
+            /** Keywords */
+            keywords?: string[] | null;
+            /** Excluded */
+            excluded?: string[] | null;
+            /**
+             * Apply Mode
+             * @default add
+             * @enum {string}
+             */
+            apply_mode: "add" | "exclude";
+            /**
+             * Source
+             * @default all
+             */
+            source: string;
+            /**
+             * Days
+             * @default 28
+             */
+            days: number;
+            /**
+             * Limit
+             * @default 100
+             */
+            limit: number;
+            /** Seed Keywords */
+            seed_keywords?: string[];
+            /**
+             * Business Context
+             * @default
+             */
+            business_context: string;
+        };
+        /** AgentPaaItem */
+        AgentPaaItem: {
+            /** Question */
+            question: string;
+            /**
+             * Snippet
+             * @default
+             */
+            snippet: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Link
+             * @default
+             */
+            link: string;
+        };
+        /** AgentProjectIntegrationsStatus */
+        AgentProjectIntegrationsStatus: {
+            /**
+             * Has Gsc
+             * @default false
+             */
+            has_gsc: boolean;
+            /**
+             * Gsc Site Url
+             * @default
+             */
+            gsc_site_url: string;
+            /**
+             * Has Ga4
+             * @default false
+             */
+            has_ga4: boolean;
+            /**
+             * Ga4 Property Id
+             * @default
+             */
+            ga4_property_id: string;
+            /**
+             * Has Google Ads
+             * @default false
+             */
+            has_google_ads: boolean;
+            /**
+             * Gads Customer Id
+             * @default
+             */
+            gads_customer_id: string;
+            /**
+             * Has Llm
+             * @default false
+             */
+            has_llm: boolean;
+            /**
+             * Llm Model
+             * @default
+             */
+            llm_model: string;
+        };
+        /** AgentProjectItem */
+        AgentProjectItem: {
+            /** Domain */
+            domain: string;
+            /**
+             * Keyword Count
+             * @default 0
+             */
+            keyword_count: number;
+            /** Last Scanned At */
+            last_scanned_at?: string | null;
+            /** Avg Rank */
+            avg_rank?: number | null;
+            /**
+             * Top3 Count
+             * @default 0
+             */
+            top3_count: number;
+            /**
+             * Top10 Count
+             * @default 0
+             */
+            top10_count: number;
+            integrations?: components["schemas"]["AgentProjectIntegrationsStatus"];
+        };
+        /** AgentScannerActionRequest */
+        AgentScannerActionRequest: {
+            /**
+             * Action
+             * @default status
+             * @enum {string}
+             */
+            action: "status" | "start" | "stop" | "runs";
+            /** Domain */
+            domain?: string | null;
+            /** Engines */
+            engines?: string[];
+            /** Devices */
+            devices?: string[];
+            /**
+             * Location
+             * @default tr
+             */
+            location: string;
+            /**
+             * Language
+             * @default tr
+             */
+            language: string;
+            /**
+             * Search Type
+             * @default web
+             */
+            search_type: string;
+            /**
+             * Limit
+             * @default 30
+             */
+            limit: number;
+            /** Keywords */
+            keywords?: string[];
+        };
+        /** AgentSerpOrganicItem */
+        AgentSerpOrganicItem: {
+            /** Rank */
+            rank: number;
+            /** Title */
+            title: string;
+            /** Domain */
+            domain: string;
+            /** Url */
+            url: string;
+            /**
+             * Snippet
+             * @default
+             */
+            snippet: string;
+        };
+        /** AgentSerpQueryRequest */
+        AgentSerpQueryRequest: {
+            /** Keyword */
+            keyword: string;
+            /** Target Domain */
+            target_domain?: string | null;
+            /**
+             * Location
+             * @default tr
+             */
+            location: string;
+            /**
+             * Language
+             * @default tr
+             */
+            language: string;
+            /**
+             * Search Type
+             * @default web
+             * @enum {string}
+             */
+            search_type: "web" | "images" | "videos" | "shopping";
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+            /**
+             * Include Metrics
+             * @default false
+             */
+            include_metrics: boolean;
+            /**
+             * Force Refresh
+             * @default false
+             */
+            force_refresh: boolean;
+        };
+        /** AgentSerpQueryResponse */
+        AgentSerpQueryResponse: {
+            /** Keyword */
+            keyword: string;
+            /** Location */
+            location: string;
+            /** Language */
+            language: string;
+            /** Search Type */
+            search_type: string;
+            /**
+             * Cached
+             * @default false
+             */
+            cached: boolean;
+            /**
+             * Credits Used
+             * @default 0
+             */
+            credits_used: number;
+            /** Target Domain */
+            target_domain?: string | null;
+            /**
+             * Target Found
+             * @default false
+             */
+            target_found: boolean;
+            /** Target Rank */
+            target_rank?: number | null;
+            /** Target Url */
+            target_url?: string | null;
+            /** Results */
+            results?: components["schemas"]["AgentSerpOrganicItem"][];
+            /** People Also Ask */
+            people_also_ask?: components["schemas"]["AgentPaaItem"][];
+            /** Related Searches */
+            related_searches?: string[];
+            /** Serp Features */
+            serp_features?: {
+                [key: string]: unknown;
+            };
+            /** Ads Metrics */
+            ads_metrics?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** BacklinkProfileOut */
         BacklinkProfileOut: {
@@ -4890,6 +5727,713 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_guide_api_v1_agent_guide_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    agent_system_status_api_v1_agent_system_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    agent_list_projects_api_v1_agent_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProjectItem"][];
+                };
+            };
+        };
+    };
+    agent_create_project_api_v1_agent_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_delete_project_api_v1_agent_projects__domain__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_brand_summary_api_v1_agent_brands__domain__summary_get: {
+        parameters: {
+            query?: {
+                period?: string;
+                engine?: string;
+                device?: string;
+                search_type?: string;
+                include_matrix?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_brand_movers_api_v1_agent_brands__domain__movers_get: {
+        parameters: {
+            query?: {
+                period?: string;
+                engine?: string;
+            };
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_brand_keyword_api_v1_agent_brands__domain__keyword_get: {
+        parameters: {
+            query: {
+                keyword: string;
+            };
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_refresh_brand_ads_api_v1_agent_brands__domain__refresh_ads_post: {
+        parameters: {
+            query?: {
+                location?: string;
+                language?: string;
+            };
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_serp_query_api_v1_agent_serp_query_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentSerpQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSerpQueryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_keyword_metrics_api_v1_agent_serp_keyword_metrics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentKeywordMetricsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_content_brief_api_v1_agent_content_brief_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentContentBriefRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_query_gsc_api_v1_agent_integrations__domain__gsc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentGscQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_query_ga4_api_v1_agent_integrations__domain__ga4_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentGa4QueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_query_google_ads_api_v1_agent_integrations__domain__google_ads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentGoogleAdsQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_keywords_action_api_v1_agent_brands__domain__keywords_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentKeywordsActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_scanner_action_api_v1_agent_scanner_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentScannerActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_get_schedules_api_v1_agent_schedules_get: {
+        parameters: {
+            query?: {
+                domain?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_update_schedule_api_v1_agent_schedules__domain__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_indexnow_action_api_v1_agent_brands__domain__indexnow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentIndexNowActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_backlinks_action_api_v1_agent_backlinks_post: {
+        parameters: {
+            query?: {
+                domain?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentBacklinksActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
                     };
                 };
             };

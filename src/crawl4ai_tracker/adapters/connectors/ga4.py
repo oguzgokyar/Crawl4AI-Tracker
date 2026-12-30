@@ -179,3 +179,123 @@ async def fetch_ga4_insights(
 
     await mark_verified(vault_id, True, None)
     return {"keywords": discovered, "top_landing_pages": top_landing_pages}
+
+
+GA4_REPORT_TEMPLATES: dict[str, dict[str, Any]] = {
+    "overview": {
+        "dimensions": ["date"],
+        "metrics": ["sessions", "totalUsers", "engagedSessions", "screenPageViews", "conversions"],
+        "order_by_dimension": "date",
+    },
+    "organic_landing_pages": {
+        "dimensions": ["landingPagePlusQueryString"],
+        "metrics": ["sessions", "engagedSessions", "totalUsers", "conversions"],
+        "order_by_metric": "sessions",
+        "dimension_filter": {
+            "filter": {
+                "fieldName": "sessionDefaultChannelGroup",
+                "stringFilter": {"matchType": "EXACT", "value": "Organic Search"},
+            }
+        },
+    },
+    "channels": {
+        "dimensions": ["sessionDefaultChannelGroup"],
+        "metrics": ["sessions", "totalUsers", "engagedSessions", "conversions"],
+        "order_by_metric": "sessions",
+    },
+    "site_search": {
+        "dimensions": ["searchTerm"],
+        "metrics": ["eventCount", "totalUsers"],
+        "order_by_metric": "eventCount",
+    },
+    "top_pages": {
+        "dimensions": ["pagePath"],
+        "metrics": ["screenPageViews", "sessions", "totalUsers", "conversions"],
+        "order_by_metric": "screenPageViews",
+    },
+}
+
+
+async def query_ga4_report(
+    *,
+    vault_id: int,
+    property_id: str,
+    load_secret: SecretLoader,
+    mark_verified: VerifyCallback,
+    report: str = "organic_landing_pages",
+    days: int = 28,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Run a safe, read-only GA4 template report for SEO & content intelligence."""
+    report_key = (report or "organic_landing_pages").strip().lower()
+    tpl = GA4_REPORT_TEMPLATES.get(report_key)
+    if not tpl:
+        allowed = ", ".join(sorted(GA4_REPORT_TEMPLATES))
+        raise ValueError(f"Desteklenmeyen GA4 rapor şablonu '{report_key}'. İzinliler: {allowed}")
+
+    prop = normalize_property_id(property_id)
+    token = await get_google_access_token(
+        vault_id, load_secret=load_secret, mark_verified=mark_verified, scopes=SCOPE_PRESETS["ga4"]
+    )
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    clean_days = max(1, min(int(days), 365))
+    row_limit = max(1, min(int(limit), 250))
+
+    dims: list[str] = list(tpl["dimensions"])
+    mets: list[str] = list(tpl["metrics"])
+    payload: dict[str, Any] = {
+        "dateRanges": [{"startDate": f"{clean_days}daysAgo", "endDate": "today"}],
+        "dimensions": [{"name": d} for d in dims],
+        "metrics": [{"name": m} for m in mets],
+        "limit": row_limit,
+    }
+    if "dimension_filter" in tpl:
+        payload["dimensionFilter"] = tpl["dimension_filter"]
+    if "order_by_metric" in tpl:
+        payload["orderBys"] = [{"metric": {"metricName": tpl["order_by_metric"]}, "desc": True}]
+    elif "order_by_dimension" in tpl:
+        payload["orderBys"] = [{"dimension": {"dimensionName": tpl["order_by_dimension"]}, "desc": False}]
+
+    url = GA4_REPORT_URL.format(property_id=prop)
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        resp = await client.post(url, headers=headers, json=payload)
+        body = resp.json()
+        if resp.status_code != 200:
+            msg = (body.get("error") or {}).get("message") or str(body)
+            await mark_verified(vault_id, False, f"GA4 rapor hatası ({resp.status_code}): {msg}")
+            raise RuntimeError(f"GA4 raporu alınamadı: {msg}")
+
+    await mark_verified(vault_id, True, None)
+    rows: list[dict[str, Any]] = []
+    totals: dict[str, float] = {m: 0.0 for m in mets}
+
+    for raw in body.get("rows") or []:
+        dvals = raw.get("dimensionValues") or []
+        mvals = raw.get("metricValues") or []
+        item: dict[str, Any] = {}
+        skip = False
+        for i, d in enumerate(dims):
+            val = str(dvals[i].get("value", "")).strip() if i < len(dvals) else ""
+            if report_key == "site_search" and val in ("", "(not set)", "(not provided)"):
+                skip = True
+                break
+            item[d] = val
+        if skip:
+            continue
+        for i, m in enumerate(mets):
+            raw_num = float(mvals[i].get("value", 0) or 0) if i < len(mvals) else 0.0
+            totals[m] += raw_num
+            item[m] = round(raw_num, 2) if m == "conversions" else int(round(raw_num))
+        rows.append(item)
+
+    clean_totals = {
+        m: (round(v, 2) if m == "conversions" else int(round(v))) for m, v in totals.items()
+    }
+    return {
+        "property_id": prop,
+        "report": report_key,
+        "days": clean_days,
+        "totals": clean_totals,
+        "row_count": len(rows),
+        "rows": rows,
+    }

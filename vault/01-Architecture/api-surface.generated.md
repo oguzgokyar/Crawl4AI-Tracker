@@ -18,6 +18,32 @@ last_verified: 2026-12-30
 > [!note] Elle Düzenlemeyin
 > Bu dosya `web/openapi.json` üzerinden `scripts/check_vault.py` tarafından otomatik üretilir.
 
+## `agent-api`
+
+| Method | Endpoint | İşlem |
+|---|---|---|
+| `POST` | `/api/v1/agent/backlinks` | Agent Backlinks Action |
+| `POST` | `/api/v1/agent/brands/{domain}/indexnow` | Agent Indexnow Action |
+| `GET` | `/api/v1/agent/brands/{domain}/keyword` | Agent Brand Keyword |
+| `POST` | `/api/v1/agent/brands/{domain}/keywords` | Agent Keywords Action |
+| `GET` | `/api/v1/agent/brands/{domain}/movers` | Agent Brand Movers |
+| `POST` | `/api/v1/agent/brands/{domain}/refresh-ads` | Agent Refresh Brand Ads |
+| `GET` | `/api/v1/agent/brands/{domain}/summary` | Agent Brand Summary |
+| `POST` | `/api/v1/agent/content-brief` | Agent Content Brief |
+| `GET` | `/api/v1/agent/guide` | Agent Guide |
+| `POST` | `/api/v1/agent/integrations/{domain}/ga4` | Agent Query Ga4 |
+| `POST` | `/api/v1/agent/integrations/{domain}/google-ads` | Agent Query Google Ads |
+| `POST` | `/api/v1/agent/integrations/{domain}/gsc` | Agent Query Gsc |
+| `GET` | `/api/v1/agent/projects` | Agent List Projects |
+| `POST` | `/api/v1/agent/projects` | Agent Create Project |
+| `DELETE` | `/api/v1/agent/projects/{domain}` | Agent Delete Project |
+| `POST` | `/api/v1/agent/scanner` | Agent Scanner Action |
+| `GET` | `/api/v1/agent/schedules` | Agent Get Schedules |
+| `PUT` | `/api/v1/agent/schedules/{domain}` | Agent Update Schedule |
+| `POST` | `/api/v1/agent/serp/keyword-metrics` | Agent Keyword Metrics |
+| `POST` | `/api/v1/agent/serp/query` | Agent Serp Query |
+| `GET` | `/api/v1/agent/system` | Agent System Status |
+
 ## `backlinks`
 
 | Method | Endpoint | İşlem |

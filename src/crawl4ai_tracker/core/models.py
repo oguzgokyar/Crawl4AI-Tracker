@@ -260,3 +260,16 @@ class KeywordAdsMetric(Base):
     cpc_low: Mapped[float | None] = mapped_column(Float, nullable=True)
     cpc_high: Mapped[float | None] = mapped_column(Float, nullable=True)
     fetched_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class ExternalQueryCache(Base):
+    __tablename__ = "external_query_cache"
+    __table_args__ = (
+        Index("idx_ext_cache_ns_exp", "namespace", "expires_at"),
+    )
+
+    cache_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False)

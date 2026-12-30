@@ -342,3 +342,67 @@ async def fetch_keyword_historical_metrics(
 
     await mark_verified(vault_id, True, None)
     return metrics_by_norm
+
+
+async def fetch_ads_campaigns(
+    *,
+    vault_id: int,
+    customer_id: str,
+    load_secret: SecretLoader,
+    mark_verified: VerifyCallback,
+    days: int = 30,
+    limit: int = 100,
+    login_customer_id: str = "",
+) -> list[dict[str, Any]]:
+    """Fetch read-only Google Ads campaign performance summary via GAQL."""
+    cid = _clean_cid(customer_id)
+    creds = await _ads_creds(vault_id, load_secret)
+    token = await get_google_access_token(
+        creds["oauth_vault_id"],
+        load_secret=load_secret,
+        mark_verified=mark_verified,
+        scopes=SCOPE_PRESETS["google_ads"],
+    )
+    headers = _ads_headers(token, creds["developer_token"], login_customer_id or creds["login_customer_id"])
+
+    date_clause = "LAST_7_DAYS" if days <= 7 else ("LAST_14_DAYS" if days <= 14 else "LAST_30_DAYS")
+    row_limit = min(max(int(limit), 1), 250)
+    gaql = (
+        "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, "
+        "metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.ctr "
+        f"FROM campaign WHERE segments.date DURING {date_clause} "
+        f"ORDER BY metrics.impressions DESC LIMIT {row_limit}"
+    )
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(
+            f"{ADS_BASE}/customers/{cid}/googleAds:searchStream", json={"query": gaql}, headers=headers
+        )
+        body = _safe_json(resp)
+        if resp.status_code != 200:
+            msg = _extract_ads_error(body, resp.status_code)
+            await mark_verified(vault_id, False, f"Campaigns hatası: {msg}")
+            raise RuntimeError(f"Google Ads kampanyaları alınamadı: {msg}")
+
+    await mark_verified(vault_id, True, None)
+    chunks = body if isinstance(body, list) else [body]
+    campaigns: list[dict[str, Any]] = []
+    for chunk in chunks:
+        for row in chunk.get("results") or []:
+            c = row.get("campaign") or {}
+            m = row.get("metrics") or {}
+            cost_micros = int(m.get("costMicros", 0) or 0)
+            campaigns.append(
+                {
+                    "id": str(c.get("id") or ""),
+                    "name": str(c.get("name") or ""),
+                    "status": str(c.get("status") or ""),
+                    "channel": str(c.get("advertisingChannelType") or ""),
+                    "impressions": int(m.get("impressions", 0) or 0),
+                    "clicks": int(m.get("clicks", 0) or 0),
+                    "ctr": round(float(m.get("ctr", 0.0) or 0.0) * 100.0, 2),
+                    "cost": round(cost_micros / 1_000_000, 2),
+                    "conversions": round(float(m.get("conversions", 0.0) or 0.0), 2),
+                }
+            )
+    return campaigns

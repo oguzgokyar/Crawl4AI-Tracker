@@ -10,6 +10,7 @@ from fastapi import APIRouter, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.routing import Route
 
 from . import __version__
 from .core.config import Settings, get_settings
@@ -17,6 +18,9 @@ from .core.database import DatabaseManager
 from .core.events import EventBus
 from .core.exceptions import register_exception_handlers
 from .core.migrate_legacy import migrate_legacy_reports
+from .modules.agent_api.mcp_server import build_mcp_server
+from .modules.agent_api.router import router as agent_api_router
+from .modules.agent_api.security import McpAuthMiddleware, SlidingWindowLimiter
 from .modules.backlinks.router import router as backlinks_router
 from .modules.indexnow.router import router as indexnow_router
 from .modules.keywords import service as keywords_service
@@ -82,6 +86,23 @@ def create_app(
 ) -> FastAPI:
     cfg = settings or get_settings()
     run_scheduler = cfg.enable_scheduler if enable_scheduler is None else enable_scheduler
+    agent_limiter = SlidingWindowLimiter(
+        general_rpm=cfg.agent_rate_limit_rpm,
+        expensive_rpm=cfg.agent_expensive_rpm,
+    )
+    app_ref: list[FastAPI] = []
+
+    mcp_server = build_mcp_server(
+        db_getter=lambda: app_ref[0].state.db,
+        scanner_getter=lambda: getattr(app_ref[0].state, "scanner", None),
+        settings_getter=lambda: cfg,
+    )
+    mcp_http_app = mcp_server.streamable_http_app()
+    protected_mcp = McpAuthMiddleware(
+        mcp_http_app,
+        settings_getter=lambda: cfg,
+        limiter_getter=lambda: agent_limiter,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -93,6 +114,9 @@ def create_app(
         events = EventBus()
         scanner = ScanOrchestrator(db=db, events=events)
         updater = UpdateManager(db=db, events=events, settings=cfg)
+        app.state.settings = cfg
+        app.state.agent_limiter = agent_limiter
+        app.state.mcp_server = mcp_server
         app.state.db = db
         app.state.events = events
         app.state.scanner = scanner
@@ -102,9 +126,23 @@ def create_app(
         if run_scheduler:
             sched_task = asyncio.create_task(_scheduler_loop(app, cfg.scheduler_poll_seconds))
 
+        mcp_ready = asyncio.Event()
+        mcp_stop = asyncio.Event()
+
+        async def _run_mcp_manager() -> None:
+            async with mcp_server.session_manager.run():
+                mcp_ready.set()
+                await mcp_stop.wait()
+
+        mcp_task = asyncio.create_task(_run_mcp_manager())
+        await mcp_ready.wait()
+
         try:
             yield
         finally:
+            mcp_stop.set()
+            with suppress(asyncio.CancelledError):
+                await mcp_task
             if sched_task is not None:
                 sched_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -118,6 +156,9 @@ def create_app(
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+    app_ref.append(app)
+    app.state.settings = cfg
+    app.state.agent_limiter = agent_limiter
 
     app.add_middleware(
         CORSMiddleware,
@@ -139,9 +180,20 @@ def create_app(
         indexnow_router,
         backlinks_router,
         vault_router,
+        agent_api_router,
     ):
         api_v1.include_router(sub)
     app.include_router(api_v1)
+
+    for mcp_path in ("/mcp", "/mcp/"):
+        app.router.routes.append(
+            Route(
+                mcp_path,
+                endpoint=protected_mcp,
+                methods=["GET", "POST", "DELETE", "OPTIONS"],
+                include_in_schema=False,
+            )
+        )
 
     @app.websocket("/ws/events")
     async def websocket_events(websocket: WebSocket) -> None:
@@ -169,7 +221,7 @@ def _mount_spa(app: FastAPI, dist_dir: Path) -> None:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
-        if full_path.startswith(("api/", "ws/")):
+        if full_path == "mcp" or full_path.startswith(("api/", "ws/", "mcp/")):
             return JSONResponse({"success": False, "error": "Not found"}, status_code=404)
 
         candidate = dist_dir / full_path
