@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...adapters.browser.google_api_pool import test_google_cse_key
 from ...adapters.connectors.ga4 import list_ga4_properties
 from ...adapters.connectors.google_ads import list_accessible_customers
 from ...adapters.connectors.google_auth import (
@@ -117,11 +116,6 @@ async def test_secret(secret_id: int, db: AsyncSession = Depends(get_db)) -> dic
                 "message": f"Google Ads bağlantısı başarılı ({len(customers)} hesap).",
                 "customers": customers,
             }
-        if provider == "google_custom_search":
-            p = secret["payload"]
-            res = await test_google_cse_key(p["api_key"], p["cx"])
-            await mark_verified(secret_id, bool(res.get("success")), None if res.get("success") else res.get("message"))
-            return res
         raise AppError(f"Test desteklenmiyor: {provider}")
     except AppError:
         raise
@@ -278,7 +272,7 @@ async def add_google_key(
 async def test_google_key(
     body: GoogleApiKeyTestRequest, db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
-    return await service.test_google_api_key(db, body.id, body.api_key, body.cx)
+    return await service.test_google_api_key(db, body.id, body.api_key)
 
 
 @router.delete("/settings/google-keys/{key_id}")

@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{domain}/movers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Movers */
+        get: operations["project_movers_api_v1_projects__domain__movers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{domain}/rankings": {
         parameters: {
             query?: never;
@@ -1384,11 +1401,9 @@ export interface components {
             name: string;
             /** Api Key */
             api_key: string;
-            /** Cx */
-            cx: string;
             /**
              * Daily Limit
-             * @default 100
+             * @default 2500
              */
             daily_limit: number;
         };
@@ -1398,10 +1413,13 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Provider
+             * @default serper
+             */
+            provider: string;
             /** Api Key Masked */
             api_key_masked: string;
-            /** Cx */
-            cx: string;
             /** Daily Limit */
             daily_limit: number;
             /** Usage Today */
@@ -1421,8 +1439,6 @@ export interface components {
             id?: number | null;
             /** Api Key */
             api_key?: string | null;
-            /** Cx */
-            cx?: string | null;
         };
         /** GoogleApiPoolResponse */
         GoogleApiPoolResponse: {
@@ -1696,6 +1712,37 @@ export interface components {
             /** Keywords */
             keywords?: string[];
         };
+        /** ProjectMoversResponse */
+        ProjectMoversResponse: {
+            /** Domain */
+            domain: string;
+            /**
+             * Period
+             * @default daily
+             */
+            period: string;
+            /**
+             * Engine
+             * @default all
+             */
+            engine: string;
+            /** Anchor Date */
+            anchor_date?: string | null;
+            /**
+             * Total Gainers
+             * @default 0
+             */
+            total_gainers: number;
+            /**
+             * Total Losers
+             * @default 0
+             */
+            total_losers: number;
+            /** Gainers */
+            gainers?: components["schemas"]["RankMoverItem"][];
+            /** Losers */
+            losers?: components["schemas"]["RankMoverItem"][];
+        };
         /** ProjectOverviewResponse */
         ProjectOverviewResponse: {
             project: components["schemas"]["ProjectSummary"];
@@ -1782,6 +1829,10 @@ export interface components {
             delta: number;
             /** Url */
             url?: string | null;
+            /** Scanned At */
+            scanned_at?: string | null;
+            /** Prev Scanned At */
+            prev_scanned_at?: string | null;
         };
         /** RankingItem */
         RankingItem: {
@@ -2554,6 +2605,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_movers_api_v1_projects__domain__movers_get: {
+        parameters: {
+            query?: {
+                period?: string;
+                engine?: string;
+            };
+            header?: never;
+            path: {
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMoversResponse"];
                 };
             };
             /** @description Validation Error */

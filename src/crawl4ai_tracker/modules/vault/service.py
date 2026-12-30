@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...adapters.browser.google_api_pool import test_google_cse_key
+from ...adapters.browser.serper_api import test_serper_key
 from ...core.domain import normalize_domain
 from ...core.exceptions import NotFoundError, ValidationError
 from ...core.models import DomainIntegration, GoogleApiKey, VaultSecret
@@ -244,7 +244,7 @@ async def save_domain_integration(
     return await get_domain_integration(session, clean)
 
 
-# ── Google Custom Search API Pool ────────────────────────────────────────────
+# ── Serper.dev Google SERP API Pool ─────────────────────────────────────────
 
 
 async def _reset_daily_google_keys(session: AsyncSession) -> None:
@@ -274,8 +274,8 @@ async def list_google_api_pool(session: AsyncSession) -> GoogleApiPoolResponse:
             GoogleApiKeyOut(
                 id=k.id,
                 name=k.name,
+                provider="serper",
                 api_key_masked=mask_secret(k.api_key),
-                cx=k.cx,
                 daily_limit=k.daily_limit,
                 usage_today=k.usage_today,
                 remaining=remaining,
@@ -297,8 +297,9 @@ async def list_google_api_pool(session: AsyncSession) -> GoogleApiPoolResponse:
 async def add_google_api_key(session: AsyncSession, body: GoogleApiKeyCreate) -> int:
     row = GoogleApiKey(
         name=body.name.strip(),
+        provider="serper",
         api_key=body.api_key.strip(),
-        cx=body.cx.strip(),
+        cx="",
         daily_limit=body.daily_limit,
         usage_today=0,
         last_used_date=_today_str(),
@@ -322,7 +323,10 @@ async def get_next_available_google_key(session: AsyncSession) -> GoogleApiKey |
     return (
         await session.execute(
             select(GoogleApiKey)
-            .where(GoogleApiKey.is_active.is_(True), GoogleApiKey.usage_today < GoogleApiKey.daily_limit)
+            .where(
+                GoogleApiKey.is_active.is_(True),
+                GoogleApiKey.usage_today < GoogleApiKey.daily_limit,
+            )
             .order_by(GoogleApiKey.usage_today.asc(), GoogleApiKey.id.asc())
             .limit(1)
         )
@@ -342,16 +346,21 @@ async def increment_google_key_usage(
 
 
 async def test_google_api_key(
-    session: AsyncSession, key_id: int | None, api_key: str | None, cx: str | None
+    session: AsyncSession,
+    key_id: int | None,
+    api_key: str | None,
 ) -> dict[str, Any]:
     if key_id is not None:
         row = await session.get(GoogleApiKey, key_id)
         if row is None:
-            raise NotFoundError("Google API anahtarı bulunamadı.")
-        res = await test_google_cse_key(row.api_key, row.cx)
-        if not res.get("success"):
+            raise NotFoundError("Serper.dev API anahtarı bulunamadı.")
+        res = await test_serper_key(row.api_key)
+        if res.get("success"):
+            await increment_google_key_usage(session, key_id, count=1, error_msg=None)
+        else:
             await increment_google_key_usage(session, key_id, count=0, error_msg=res.get("message"))
         return res
-    if not api_key or not cx:
-        raise ValidationError("API Key ve CX ID zorunludur.")
-    return await test_google_cse_key(api_key, cx)
+
+    if not api_key or len(api_key.strip()) < 5:
+        raise ValidationError("Serper.dev API Key zorunludur.")
+    return await test_serper_key(api_key)

@@ -172,9 +172,10 @@ class GoogleApiKey(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), default="serper", nullable=False)
     api_key: Mapped[str] = mapped_column(String(512), nullable=False)
-    cx: Mapped[str] = mapped_column(String(255), nullable=False)
-    daily_limit: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    cx: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    daily_limit: Mapped[int] = mapped_column(Integer, default=2500, nullable=False)
     usage_today: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     last_used_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

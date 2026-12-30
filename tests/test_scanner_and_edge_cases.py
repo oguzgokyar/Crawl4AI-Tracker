@@ -278,13 +278,13 @@ async def test_google_api_pool_early_exit_and_captcha_detection(api_env, monkeyp
     client, app, _tmp = api_env
     await client.post(
         "/api/v1/settings/google-keys",
-        json={"name": "K1", "api_key": "AIzaSyTestEarlyExit", "cx": "cx999", "daily_limit": 100},
+        json={"name": "K1", "api_key": "serper-early-exit-key", "daily_limit": 2500},
     )
 
     calls: list[int] = []
 
-    async def fake_cse_page(*, start_idx: int, **kwargs):
-        calls.append(start_idx)
+    async def fake_serper_page(*, page: int, **kwargs):
+        calls.append(page)
         return (
             200,
             [
@@ -294,10 +294,12 @@ async def test_google_api_pool_early_exit_and_captcha_detection(api_env, monkeyp
                 SearchResultItem(rank=4, title="R4", domain="c.com", url="https://c.com"),
                 SearchResultItem(rank=5, title="R5", domain="d.com", url="https://d.com"),
             ],
+            {},
+            1,
             None,
         )
 
-    monkeypatch.setattr(er_mod, "search_google_cse_page", fake_cse_page)
+    monkeypatch.setattr(er_mod, "search_serper_page", fake_serper_page)
     runner = EngineScanRunner(
         db=app.state.db,
         engine=get_engine("google"),
@@ -309,7 +311,7 @@ async def test_google_api_pool_early_exit_and_captcha_detection(api_env, monkeyp
     assert res is not None
     assert res.found is True
     assert res.rank == 2
-    assert calls == [1]  # Early exit stopped before start_idx=11 or 21!
+    assert calls == [1]  # Early exit stopped before page 2 or 3!
 
     # False-positive CAPTCHA guard: real SERP DOM with HTTP 200 must NOT trigger CAPTCHA
     assert runner._is_google_captcha('<div id="rso"><div class="tF2Cxc">ok</div></div>', 200) is False
@@ -381,3 +383,217 @@ async def test_live_per_keyword_persistence_and_active_targets(api_env, monkeypa
         await client.get("/api/v1/projects/liveview.com/rankings?engine=bing&search_type=web")
     ).json()
     assert end_rankings["ranked_count"] == 2
+
+
+async def test_serper_api_pool_crud_rotation_and_serp_features(api_env, monkeypatch) -> None:
+    from crawl4ai_tracker.adapters.engines import get_engine
+    from crawl4ai_tracker.modules.scanner import engine_runner as runner_mod
+    from crawl4ai_tracker.modules.vault import service as vault_service
+
+    client, app, _tmp = api_env
+
+    # 1. Serper.dev keys work with only name + api_key + daily_limit
+    k1 = await client.post(
+        "/api/v1/settings/google-keys",
+        json={"name": "Serper #1", "api_key": "serper-key-exhausted", "daily_limit": 2500},
+    )
+    assert k1.status_code == 201
+    k2 = await client.post(
+        "/api/v1/settings/google-keys",
+        json={"name": "Serper #2", "api_key": "serper-key-healthy", "daily_limit": 2500},
+    )
+    assert k2.status_code == 201
+
+    pool = (await client.get("/api/v1/settings/google-keys")).json()
+    assert pool["total_keys"] == 2
+    assert all(k["provider"] == "serper" for k in pool["keys"])
+
+    # 3. Test endpoint routes to test_serper_key
+    async def fake_test_serper(api_key: str):
+        return {"success": api_key == "serper-key-healthy", "status_code": 200, "message": "OK"}
+
+    monkeypatch.setattr(vault_service, "test_serper_key", fake_test_serper)
+    test_resp = await client.post("/api/v1/settings/google-keys/test", json={"id": k2.json()["id"]})
+    assert test_resp.status_code == 200
+    assert test_resp.json()["success"] is True
+
+    # 4. EngineScanRunner must prefer Serper.dev, rotate on 402/429, extract SERP features, and never launch browser
+    calls: list[tuple[str, str, int]] = []
+
+    async def fake_search_serper_page(
+        *, api_key: str, keyword: str, location: str, language: str, search_type: str, page: int, num: int
+    ):
+        calls.append((api_key, search_type, page))
+        if api_key == "serper-key-exhausted":
+            return 402, [], {}, 0, "Not enough credits"
+        items = [
+            SearchResultItem(rank=1, title="Competitor 1", domain="rival1.com", url="https://rival1.com"),
+            SearchResultItem(rank=2, title="Target Site", domain="betonax.com", url="https://www.betonax.com/mikro-beton"),
+            SearchResultItem(rank=3, title="Competitor 2", domain="rival2.com", url="https://rival2.com"),
+            SearchResultItem(rank=4, title="Competitor 3", domain="rival3.com", url="https://rival3.com"),
+            SearchResultItem(rank=5, title="Competitor 4", domain="rival4.com", url="https://rival4.com"),
+            SearchResultItem(rank=6, title="Competitor 5", domain="rival5.com", url="https://rival5.com"),
+        ]
+        raw = {
+            "organic": [
+                {"link": "https://www.betonax.com/mikro-beton", "title": "Target Site", "position": 2},
+                {"link": "https://www.instagram.com/betonax/", "title": "Betonax IG", "position": 7},
+            ],
+            "places": [{"title": "Betonax Showroom", "website": "https://betonax.com", "position": 1}],
+            "answerBox": {"snippet": "Mikro beton nedir"},
+            "images": [{"imageUrl": "https://example.com/a.jpg"}],
+            "videos": [{"link": "https://www.youtube.com/watch?v=123"}],
+            "aiOverview": {"text": "AI summary"},
+        }
+        return 200, items, raw, 1, None
+
+    def fail_browser(*_args, **_kwargs):
+        raise AssertionError("Browser should not be created when Serper.dev serves the query")
+
+    monkeypatch.setattr(runner_mod, "search_serper_page", fake_search_serper_page)
+    monkeypatch.setattr(EngineScanRunner, "_create_browser_config", fail_browser)
+
+    runner = EngineScanRunner(
+        db=app.state.db,
+        engine=get_engine("google"),
+        domain="betonax.com",
+        keywords=["mikro beton"],
+        search_type="web",
+        max_rank=30,
+    )
+    results = await runner.run()
+    assert len(results) == 1
+    res = results[0]
+    assert res.found is True
+    assert res.rank == 2
+    assert res.url == "https://www.betonax.com/mikro-beton"
+    assert len(res.top_competitors) == 5
+    assert res.serp_features.maps is True
+    assert res.serp_features.maps_position == 1
+    assert res.serp_features.featured_snippet is True
+    assert res.serp_features.images_pack is True
+    assert res.serp_features.video_pack is True
+    assert res.serp_features.ai_overview is True
+    assert "Instagram" in res.serp_features.social_profiles
+
+    # Rotation happened: tried key1 (402), rotated to key2 (200), stopped after page 1 (early exit)
+    assert calls == [("serper-key-exhausted", "web", 1), ("serper-key-healthy", "web", 1)]
+
+    # Verify key1 marked exhausted and key2 usage incremented
+    pool_after = (await client.get("/api/v1/settings/google-keys")).json()
+    by_name = {k["name"]: k for k in pool_after["keys"]}
+    assert by_name["Serper #1"]["remaining"] == 0
+    assert by_name["Serper #2"]["usage_today"] == 2  # 1 from test + 1 from scan
+
+    # 5. Non-web vertical (images) also uses Serper.dev
+    img_runner = EngineScanRunner(
+        db=app.state.db,
+        engine=get_engine("google"),
+        domain="betonax.com",
+        keywords=["mikro beton"],
+        search_type="images",
+        max_rank=20,
+    )
+    img_results = await img_runner.run()
+    assert img_results[0].found is True
+    assert img_results[0].rank == 2
+    assert calls[-1] == ("serper-key-healthy", "images", 1)
+
+
+async def test_serper_smart_depth_and_desktop_mobile_dedup(api_env, monkeypatch) -> None:
+    from crawl4ai_tracker.core.models import Ranking
+    from crawl4ai_tracker.modules.scanner import engine_runner as runner_mod
+
+    client, app, _tmp = api_env
+    await client.post(
+        "/api/v1/projects",
+        json={"domain": "opti.com", "keywords": ["top ten kw", "deep rank kw"]},
+    )
+    await client.post(
+        "/api/v1/settings/google-keys",
+        json={"name": "Serper Opt", "api_key": "serper-opt-key-123", "daily_limit": 2500},
+    )
+
+    # Seed previous rankings: "top ten kw" at rank 3, "deep rank kw" at rank 18
+    async with app.state.db.session_factory() as session:
+        session.add_all(
+            [
+                Ranking(
+                    domain="opti.com",
+                    keyword="top ten kw",
+                    engine="google",
+                    device="desktop",
+                    search_type="web",
+                    found=True,
+                    rank=3,
+                    max_rank=30,
+                ),
+                Ranking(
+                    domain="opti.com",
+                    keyword="deep rank kw",
+                    engine="google",
+                    device="desktop",
+                    search_type="web",
+                    found=True,
+                    rank=18,
+                    max_rank=30,
+                ),
+            ]
+        )
+        await session.commit()
+
+    recorded_calls: list[tuple[str, int, int]] = []
+
+    async def fake_serper(
+        *, api_key: str, keyword: str, location: str, language: str, search_type: str, page: int, num: int
+    ):
+        recorded_calls.append((keyword, page, num))
+        if keyword == "top ten kw":
+            items = [
+                SearchResultItem(rank=i, title=f"R{i}", domain="opti.com" if i == 2 else f"r{i}.com", url=f"https://r{i}.com")
+                for i in range(1, 11)
+            ]
+            return 200, items, {}, 1, None
+        # Deep keyword: return 20 items in 1 call (2 credits instead of 3 pages)
+        items = [
+            SearchResultItem(rank=i, title=f"R{i}", domain="opti.com" if i == 17 else f"d{i}.com", url=f"https://d{i}.com")
+            for i in range(1, 21)
+        ]
+        return 200, items, {}, 2, None
+
+    monkeypatch.setattr(runner_mod, "search_serper_page", fake_serper)
+
+    # Start scan with BOTH desktop AND mobile!
+    resp = await client.post(
+        "/api/v1/scanner/start",
+        json={
+            "domain": "opti.com",
+            "engines": ["google"],
+            "devices": ["desktop", "mobile"],
+            "keywords": ["top ten kw", "deep rank kw"],
+            "limit": 30,
+        },
+    )
+    assert resp.status_code == 200
+
+    for _ in range(40):
+        st = (await client.get("/api/v1/scanner/status")).json()
+        if not st["is_scanning"]:
+            break
+        await asyncio.sleep(0.05)
+
+    # Smart depth verified:
+    # - "top ten kw" (prev_rank=3) asked for num=10 (1 credit)
+    # - "deep rank kw" (prev_rank=18) asked for num=30 in ONE call (2 credits instead of 3 pages)
+    # Desktop + Mobile dedup verified: only 2 total API calls (NOT 4)!
+    assert sorted(recorded_calls) == [("deep rank kw", 1, 30), ("top ten kw", 1, 10)]
+
+    # Credits consumed = 1 + 2 = 3 (not 6!)
+    pool = (await client.get("/api/v1/settings/google-keys")).json()
+    assert pool["total_used"] == 3
+
+    # Both desktop and mobile rankings persisted accurately
+    desk = (await client.get("/api/v1/projects/opti.com/rankings?engine=google&device=desktop")).json()
+    mob = (await client.get("/api/v1/projects/opti.com/rankings?engine=google&device=mobile")).json()
+    assert {i["keyword"]: i["rank"] for i in desk["items"]} == {"top ten kw": 2, "deep rank kw": 17}
+    assert {i["keyword"]: i["rank"] for i in mob["items"]} == {"top ten kw": 2, "deep rank kw": 17}

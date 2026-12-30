@@ -138,7 +138,7 @@ export function CommandMenu({ currentDomain }: { currentDomain: string | null })
               { label: 'Tüm Projeler', icon: FolderKanban, path: routes.projects() },
               { label: 'Merkezi Zamanlayıcılar', icon: Clock, path: routes.schedules() },
               { label: 'Kimlik Kasası (Vault)', icon: KeyRound, path: routes.settingsVault() },
-              { label: 'Google API Havuzu', icon: Globe, path: routes.settingsApiPool() },
+              { label: 'Serper.dev API Havuzu', icon: Globe, path: routes.settingsApiPool() },
               { label: 'Sistem Sağlığı (Doctor)', icon: Activity, path: routes.settingsSystem() },
             ].map((item) => (
               <Command.Item

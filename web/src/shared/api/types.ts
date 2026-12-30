@@ -19,6 +19,19 @@ export interface RankMoverItem {
   prev_rank: number | null;
   delta: number;
   url: string | null;
+  scanned_at?: string | null;
+  prev_scanned_at?: string | null;
+}
+
+export interface ProjectMoversResponse {
+  domain: string;
+  period: 'daily' | 'weekly' | 'monthly' | string;
+  engine: string;
+  anchor_date: string | null;
+  total_gainers: number;
+  total_losers: number;
+  gainers: RankMoverItem[];
+  losers: RankMoverItem[];
 }
 
 export interface TrendPoint {
@@ -347,8 +360,8 @@ export interface GoogleApiPool {
   keys: Array<{
     id: number;
     name: string;
+    provider: string;
     api_key_masked: string;
-    cx: string;
     daily_limit: number;
     usage_today: number;
     remaining: number;

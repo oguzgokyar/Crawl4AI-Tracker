@@ -20,6 +20,7 @@ from ...adapters.browser.runtime import (
     launch_local_captcha_browser,
 )
 from ...adapters.engines import get_engine
+from ...adapters.engines.base import KeywordRankResult
 from ...core.config import DEFAULT_DELAY_SECONDS, LOCATIONS, get_settings
 from ...core.database import DatabaseManager
 from ...core.domain import normalize_domain
@@ -247,7 +248,7 @@ class ScanOrchestrator:
             and not os.environ.get("WAYLAND_DISPLAY")
         ):
             raise ValidationError(
-                "Headless ortamda grafik ekran yok. Google Custom Search API Havuzu veya alternatif motor kullanın."
+                "Headless ortamda grafik ekran yok. Serper.dev API Havuzu veya alternatif motor kullanın."
             )
         res = await asyncio.to_thread(launch_local_captcha_browser, target_url, lang)
         if res.get("already_open"):
@@ -357,6 +358,11 @@ class ScanOrchestrator:
         async def _run_engine_queue(eng_name: str, eng_jobs: list[dict[str, Any]]) -> None:
             nonlocal global_step, blocked_kw
             engine = get_engine(eng_name)
+            # Share Serper.dev results across desktop & mobile within the same scan
+            # because Serper.dev /search is device-agnostic (avoids burning 2x credits).
+            serper_cache: dict[tuple[str, str, str, str, int], KeywordRankResult] | None = (
+                {} if eng_name == "google" else None
+            )
 
             for job_idx, job in enumerate(eng_jobs):
                 if self._stop_requested:
@@ -385,6 +391,7 @@ class ScanOrchestrator:
                     max_rank=limit,
                     delay_seconds=DEFAULT_DELAY_SECONDS,
                     search_type=search_type,
+                    serper_cache=serper_cache,
                 )
 
                 run_id_box: dict[str, int | None] = {"id": None}

@@ -19,7 +19,6 @@ VALID_PROVIDERS = (
     "google_service_account",
     "google_ads",
     "cliproxy",
-    "google_custom_search",
 )
 
 SENSITIVE_KEYS = {
@@ -136,11 +135,6 @@ def normalize_provider_payload(provider: str, payload: dict[str, Any]) -> dict[s
         clean["base_url"] = base_url
         clean["api_key"] = (clean.get("api_key") or "").strip()
         clean["default_model"] = (clean.get("default_model") or "").strip()
-    elif provider == "google_custom_search":
-        clean["api_key"] = (clean.get("api_key") or "").strip()
-        clean["cx"] = (clean.get("cx") or "").strip()
-        if not clean["api_key"] or not clean["cx"]:
-            raise ValueError("Google Custom Search için api_key ve cx zorunludur.")
     elif provider == "google_oauth":
         clean["client_id"] = (clean.get("client_id") or "").strip()
         clean["client_secret"] = (clean.get("client_secret") or "").strip()
@@ -194,10 +188,6 @@ def build_safe_summary(
         summary["base_url"] = (payload.get("base_url") or "http://127.0.0.1:8317/v1").rstrip("/")
         summary["default_model"] = payload.get("default_model", "")
         summary["has_api_key"] = bool(payload.get("api_key"))
-        summary["api_key_masked"] = mask_secret(payload.get("api_key"))
-
-    if provider == "google_custom_search":
-        summary["cx"] = payload.get("cx", "")
         summary["api_key_masked"] = mask_secret(payload.get("api_key"))
 
     return summary

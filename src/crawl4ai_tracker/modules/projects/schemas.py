@@ -31,6 +31,19 @@ class RankMoverItem(BaseModel):
     prev_rank: int | None
     delta: int
     url: str | None = None
+    scanned_at: str | None = None
+    prev_scanned_at: str | None = None
+
+
+class ProjectMoversResponse(BaseModel):
+    domain: str
+    period: str = "daily"
+    engine: str = "all"
+    anchor_date: str | None = None
+    total_gainers: int = 0
+    total_losers: int = 0
+    gainers: list[RankMoverItem] = Field(default_factory=list)
+    losers: list[RankMoverItem] = Field(default_factory=list)
 
 
 class TrendPoint(BaseModel):

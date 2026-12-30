@@ -10,8 +10,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
+from sqlalchemy import func, select
 
-from ...adapters.browser.google_api_pool import search_google_cse_page
 from ...adapters.browser.google_session import GoogleSessionChecker
 from ...adapters.browser.notifier import send_captcha_alert
 from ...adapters.browser.runtime import (
@@ -21,9 +21,11 @@ from ...adapters.browser.runtime import (
     is_captcha_browser_open,
     is_server_mode,
 )
+from ...adapters.browser.serper_api import extract_serper_features, search_serper_page
 from ...adapters.engines.base import BaseEngine, KeywordRankResult, SearchResultItem
 from ...core.config import DEFAULT_DELAY_SECONDS, DEFAULT_MAX_RESULTS, DEVICE_PROFILES, LANGUAGES
 from ...core.database import DatabaseManager
+from ...core.models import Ranking
 from ..vault import service as vault_service
 
 ProgressCallback = Callable[[int, int, str, KeywordRankResult], Awaitable[None]]
@@ -35,6 +37,7 @@ ENGINE_CONCURRENCY: dict[str, int] = {
     "duckduckgo": 3,
     "yandex": 2,
 }
+SERPER_CONCURRENCY = 5
 
 
 class EngineScanRunner:
@@ -53,6 +56,7 @@ class EngineScanRunner:
         max_rank: int = DEFAULT_MAX_RESULTS,
         delay_seconds: float = DEFAULT_DELAY_SECONDS,
         search_type: str = "web",
+        serper_cache: dict[tuple[str, str, str, str, int], KeywordRankResult] | None = None,
     ) -> None:
         self.db = db
         self.engine = engine
@@ -64,6 +68,9 @@ class EngineScanRunner:
         self.max_rank = max_rank
         self.delay_seconds = delay_seconds
         self.search_type = search_type.lower()
+        self.serper_cache = serper_cache
+        self._prev_ranks: dict[str, int | None] | None = None
+        self._pool_lock = asyncio.Lock()
         self.device_config = DEVICE_PROFILES.get(self.device, DEVICE_PROFILES["desktop"])
         self.lang_config = LANGUAGES.get(self.language, LANGUAGES["tr"])
         self.captcha_blocked = False
@@ -151,69 +158,227 @@ class EngineScanRunner:
         )
         return blocked_text or sorry or "robot.png" in low
 
-    async def _try_google_api_pool(self, keyword: str) -> KeywordRankResult | None:
-        if self.engine.name != "google" or self.search_type != "web":
-            return None
-        if os.environ.get("SEO_DISABLE_GOOGLE_API_POOL") == "1":
+    async def _ensure_prev_ranks(self) -> dict[str, int | None]:
+        """Load latest Google rank per keyword once so Serper picks 1-credit vs 2-credit depth."""
+        if self._prev_ranks is not None:
+            return self._prev_ranks
+        prev_map: dict[str, int | None] = {}
+        try:
+            async with self.db.session_factory() as session:
+                latest_subq = (
+                    select(
+                        Ranking.keyword,
+                        func.max(Ranking.id).label("max_id"),
+                    )
+                    .where(
+                        Ranking.domain == self.domain,
+                        Ranking.engine == self.engine.name,
+                        Ranking.search_type == self.search_type,
+                    )
+                    .group_by(Ranking.keyword)
+                    .subquery()
+                )
+                rows = (
+                    await session.execute(
+                        select(Ranking.keyword, Ranking.rank).join(
+                            latest_subq, Ranking.id == latest_subq.c.max_id
+                        )
+                    )
+                ).all()
+                for kw, rank in rows:
+                    prev_map[str(kw).strip().lower()] = int(rank) if rank is not None else None
+        except Exception:
+            prev_map = {}
+        self._prev_ranks = prev_map
+        return prev_map
+
+    def _serper_cache_key(self, keyword: str) -> tuple[str, str, str, str, int]:
+        return (
+            keyword.strip().lower(),
+            self.location,
+            self.language,
+            self.search_type,
+            self.max_rank,
+        )
+
+    async def _serper_fetch_one_page(
+        self,
+        *,
+        keyword: str,
+        page_num: int,
+        num: int,
+        env_key: str,
+    ) -> tuple[bool, list[SearchResultItem], dict[str, Any]]:
+        """Execute one Serper.dev page call with automatic key rotation on credit exhaustion."""
+        for _attempt in range(5):
+            async with self._pool_lock, self.db.session_factory() as session:
+                key_row = await vault_service.get_next_available_google_key(session)
+                key_id = key_row.id if key_row is not None else None
+                key_remaining = (
+                    max(1, key_row.daily_limit - key_row.usage_today)
+                    if key_row is not None
+                    else 0
+                )
+                active_key = key_row.api_key if key_row is not None else env_key
+
+            if not active_key:
+                return False, [], {}
+
+            status, page_items, raw_data, credits_used, err = await search_serper_page(
+                api_key=active_key,
+                keyword=keyword,
+                location=self.location,
+                language=self.language,
+                search_type=self.search_type,
+                page=page_num,
+                num=num,
+            )
+
+            if status == 200:
+                if key_id is not None:
+                    async with self._pool_lock, self.db.session_factory() as session:
+                        await vault_service.increment_google_key_usage(
+                            session, key_id, count=credits_used, error_msg=None
+                        )
+                return True, page_items, raw_data
+
+            if status in (400, 402, 403, 429):
+                if key_id is not None:
+                    async with self._pool_lock, self.db.session_factory() as session:
+                        await vault_service.increment_google_key_usage(
+                            session,
+                            key_id,
+                            count=key_remaining,
+                            error_msg=err or "Serper.dev kredi/kota tükendi",
+                        )
+                    continue
+                return False, [], {}
+
+            if key_id is not None:
+                async with self._pool_lock, self.db.session_factory() as session:
+                    await vault_service.increment_google_key_usage(
+                        session, key_id, count=0, error_msg=err
+                    )
+            return False, [], {}
+
+        return False, [], {}
+
+    async def _try_serper_pool(self, keyword: str) -> KeywordRankResult | None:
+        cache_key = self._serper_cache_key(keyword)
+        if self.serper_cache is not None and cache_key in self.serper_cache:
+            cached = self.serper_cache[cache_key]
+            return KeywordRankResult(
+                keyword=keyword,
+                engine=cached.engine,
+                found=cached.found,
+                rank=cached.rank,
+                url=cached.url,
+                title=cached.title,
+                top_competitors=list(cached.top_competitors),
+                total_results_checked=cached.total_results_checked,
+                search_type=cached.search_type,
+                serp_features=cached.serp_features,
+            )
+
+        max_to_fetch = min(self.max_rank, 40)
+        env_key = os.environ.get("SERPER_API_KEY", "").strip()
+
+        async with self._pool_lock, self.db.session_factory() as session:
+            has_db_key = (await vault_service.get_next_available_google_key(session)) is not None
+        if not has_db_key and not env_key:
             return None
 
-        max_to_fetch = min(self.max_rank, 30)
         items: list[SearchResultItem] = []
         seen_domains: set[str] = set()
+        first_raw: dict[str, Any] = {}
 
-        async with self.db.session_factory() as session:
-            if await vault_service.get_next_available_google_key(session) is None:
-                return None
+        def _append_items(page_items: list[SearchResultItem]) -> int:
+            added = 0
+            for it in page_items:
+                if it.domain not in seen_domains:
+                    seen_domains.add(it.domain)
+                    it.rank = len(items) + 1
+                    items.append(it)
+                    added += 1
+            return added
 
-            for start_idx in range(1, max_to_fetch + 1, 10):
-                key_row = await vault_service.get_next_available_google_key(session)
-                if key_row is None:
-                    break
-                status, page_items, err = await search_google_cse_page(
-                    api_key=key_row.api_key,
-                    cx=key_row.cx,
-                    keyword=keyword,
-                    location=self.location,
-                    language=self.language,
-                    start_idx=start_idx,
-                    num=min(10, max_to_fetch - start_idx + 1),
+        if self.search_type != "web":
+            ok, page_items, raw_data = await self._serper_fetch_one_page(
+                keyword=keyword,
+                page_num=1,
+                num=min(max_to_fetch, 20),
+                env_key=env_key,
+            )
+            if ok:
+                first_raw = raw_data
+                _append_items(page_items)
+        else:
+            prev_ranks = await self._ensure_prev_ranks()
+            prev_rank = prev_ranks.get(keyword.strip().lower())
+            # Smart credit depth:
+            # - Top-10 keywords or limit<=10: num=10 (1 credit); only paginate if dropped out of Top 10
+            # - Unranked or rank>10 with limit>10: single call num=min(max_to_fetch, 30) (2 credits vs 3 pages)
+            use_deep_first = max_to_fetch > 10 and (prev_rank is None or prev_rank > 10)
+            first_num = min(max_to_fetch, 30) if use_deep_first else min(max_to_fetch, 10)
+
+            ok, page_items, raw_data = await self._serper_fetch_one_page(
+                keyword=keyword,
+                page_num=1,
+                num=first_num,
+                env_key=env_key,
+            )
+            if ok and page_items:
+                first_raw = raw_data
+                _append_items(page_items)
+                found_target = any(
+                    self.engine.domains_match(r.domain, self.domain) for r in items
                 )
-                if status == 200:
-                    await vault_service.increment_google_key_usage(session, key_row.id, count=1)
-                    if not page_items:
-                        break
-                    for it in page_items:
-                        if it.domain not in seen_domains:
-                            seen_domains.add(it.domain)
-                            it.rank = len(items) + 1
-                            items.append(it)
-                    found_target = any(
-                        self.engine.domains_match(r.domain, self.domain) for r in items
-                    )
-                    if (found_target and len(items) >= 5) or len(items) >= max_to_fetch:
-                        break
-                elif status in (403, 429):
-                    await vault_service.increment_google_key_usage(
-                        session,
-                        key_row.id,
-                        count=key_row.daily_limit,
-                        error_msg="Günlük kota aşıldı",
-                    )
-                else:
-                    await vault_service.increment_google_key_usage(
-                        session, key_row.id, count=0, error_msg=err
-                    )
-                    break
+                # If deep single-shot returned >=15 items (honored num=30) we're done in 1 call (2 credits).
+                # Otherwise paginate remaining pages of 10 if target not yet found.
+                needs_more_pages = (
+                    not (found_target and len(items) >= 5)
+                    and len(items) < max_to_fetch
+                    and not (use_deep_first and len(page_items) >= 15)
+                )
+                if needs_more_pages:
+                    max_pages = min(max(1, (max_to_fetch + 9) // 10), 4)
+                    for page_num in range(2, max_pages + 1):
+                        ok_next, next_items, _ = await self._serper_fetch_one_page(
+                            keyword=keyword,
+                            page_num=page_num,
+                            num=10,
+                            env_key=env_key,
+                        )
+                        if not ok_next or not next_items:
+                            break
+                        _append_items(next_items)
+                        found_target = any(
+                            self.engine.domains_match(r.domain, self.domain) for r in items
+                        )
+                        if (found_target and len(items) >= 5) or len(items) >= max_to_fetch:
+                            break
 
         if not items:
             return None
-        return self.engine.evaluate_target_domain(
+        result = self.engine.evaluate_target_domain(
             keyword=keyword,
             target_domain=self.domain,
             results=items,
             max_rank=self.max_rank,
             search_type=self.search_type,
         )
+        if self.search_type == "web" and first_raw:
+            result.serp_features = extract_serper_features(first_raw, self.domain)
+        if self.serper_cache is not None:
+            self.serper_cache[cache_key] = result
+        return result
+
+    async def _try_google_api_pool(self, keyword: str) -> KeywordRankResult | None:
+        if self.engine.name != "google":
+            return None
+        if os.environ.get("SEO_DISABLE_GOOGLE_API_POOL") == "1":
+            return None
+        return await self._try_serper_pool(keyword)
 
     async def _scan_keyword_browser(
         self, crawler: AsyncWebCrawler, keyword: str
@@ -267,7 +432,7 @@ class EngineScanRunner:
                 msg = (
                     "⛔ Google CAPTCHA engeli — noVNC ile çözün"
                     if is_server_mode()
-                    else "⛔ Google CAPTCHA engeli — yerel tarayıcıda doğrulayın veya Google API Havuzu kullanın"
+                    else "⛔ Google CAPTCHA engeli — yerel tarayıcıda doğrulayın veya Serper.dev API Havuzu kullanın"
                 )
                 return KeywordRankResult(
                     keyword=keyword,
@@ -326,21 +491,83 @@ class EngineScanRunner:
             html=first_html,
         )
 
+    async def _has_api_pool_available(self) -> bool:
+        if self.engine.name != "google" or os.environ.get("SEO_DISABLE_GOOGLE_API_POOL") == "1":
+            return False
+        if os.environ.get("SERPER_API_KEY", "").strip():
+            return True
+        async with self.db.session_factory() as session:
+            return (await vault_service.get_next_available_google_key(session)) is not None
+
+    async def _run_serper_concurrent(
+        self,
+        *,
+        on_progress: ProgressCallback | None,
+        should_stop: Callable[[], bool] | None,
+    ) -> tuple[dict[int, KeywordRankResult], list[tuple[int, str]]]:
+        """Run Google keywords concurrently via Serper.dev; return (served_by_idx, fallback_list)."""
+        total = len(self.keywords)
+        await self._ensure_prev_ranks()
+        sem = asyncio.Semaphore(SERPER_CONCURRENCY)
+        done_lock = asyncio.Lock()
+        done_count = 0
+        served: dict[int, KeywordRankResult] = {}
+        fallback: list[tuple[int, str]] = []
+
+        async def _worker(idx: int, kw: str) -> None:
+            nonlocal done_count
+            async with sem:
+                if should_stop and should_stop():
+                    return
+                if self.on_start:
+                    await self.on_start(idx, total, kw)
+                res = await self._try_google_api_pool(kw)
+                if res is None:
+                    async with done_lock:
+                        fallback.append((idx, kw))
+                    return
+                async with done_lock:
+                    served[idx] = res
+                    done_count += 1
+                    cur = done_count
+                if on_progress:
+                    await on_progress(cur, total, kw, res)
+
+        await asyncio.gather(*[_worker(i, k) for i, k in enumerate(self.keywords, 1)])
+        fallback.sort(key=lambda pair: pair[0])
+        return served, fallback
+
     async def run(
         self,
         *,
         on_progress: ProgressCallback | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> list[KeywordRankResult]:
+        use_serper_fast = self.engine.name == "google" and await self._has_api_pool_available()
+        if use_serper_fast:
+            served, fallback = await self._run_serper_concurrent(
+                on_progress=on_progress,
+                should_stop=should_stop,
+            )
+            if not fallback or (should_stop and should_stop()):
+                return [served[i] for i in sorted(served)]
+            # Only remaining keywords whose Serper keys ran out mid-scan fall back to browser
+            remaining_entries = fallback
+            completed_offset = len(served)
+        else:
+            served = {}
+            remaining_entries = list(enumerate(self.keywords, 1))
+            completed_offset = 0
+
         if self.engine.name == "google" and is_server_mode():
             checker = GoogleSessionChecker()
             if not await checker.is_healthy(language=self.language):
-                first_kw = self.keywords[0] if self.keywords else "Google"
+                first_kw = remaining_entries[0][1] if remaining_entries else "Google"
                 send_captcha_alert(keyword=first_kw, engine="Google")
                 self.captcha_blocked = True
                 self.blocked_keyword = first_kw
-                return [
-                    KeywordRankResult(
+                for idx, kw in remaining_entries:
+                    served[idx] = KeywordRankResult(
                         keyword=kw,
                         engine="google",
                         found=False,
@@ -351,8 +578,7 @@ class EngineScanRunner:
                         total_results_checked=0,
                         search_type=self.search_type,
                     )
-                    for kw in self.keywords
-                ]
+                return [served[i] for i in sorted(served)]
 
         total = len(self.keywords)
         crawler_cm: AsyncWebCrawler | None = None
@@ -369,21 +595,20 @@ class EngineScanRunner:
                 return crawler
 
         concurrency = ENGINE_CONCURRENCY.get(self.engine.name, 2)
-        results: list[KeywordRankResult] = []
 
         # Only acquire SEO.job() lock for Google (which uses the shared persistent profile)
         lock_ctx = SEO.job() if self.engine.name == "google" else contextlib.nullcontext()
         with lock_ctx:
             try:
                 if concurrency <= 1:
-                    for idx, kw in enumerate(self.keywords, 1):
+                    for pos, (orig_idx, kw) in enumerate(remaining_entries, 1):
                         if should_stop and should_stop():
                             break
-                        if self.on_start:
-                            await self.on_start(idx, total, kw)
+                        if self.on_start and not use_serper_fast:
+                            await self.on_start(orig_idx, total, kw)
                         served_via_api = False
                         try:
-                            api_res = await self._try_google_api_pool(kw)
+                            api_res = None if use_serper_fast else await self._try_google_api_pool(kw)
                             if api_res is not None:
                                 res = api_res
                                 served_via_api = True
@@ -401,29 +626,28 @@ class EngineScanRunner:
                                 total_results_checked=0,
                                 search_type=self.search_type,
                             )
-                        results.append(res)
+                        served[orig_idx] = res
                         if self.captcha_blocked:
                             break
                         if on_progress:
-                            await on_progress(idx, total, kw, res)
+                            await on_progress(completed_offset + pos, total, kw, res)
                         if should_stop and should_stop():
                             break
-                        if idx < total and not served_via_api:
+                        if pos < len(remaining_entries) and not served_via_api:
                             delay = max(self.delay_seconds, 2.5) + random.uniform(0.8, 2.0)
                             await asyncio.sleep(delay)
                 else:
                     sem = asyncio.Semaphore(concurrency)
-                    done_count = 0
+                    done_count = completed_offset
                     progress_lock = asyncio.Lock()
-                    ordered: dict[int, KeywordRankResult] = {}
 
-                    async def _worker(idx: int, kw: str) -> None:
+                    async def _worker(orig_idx: int, kw: str) -> None:
                         nonlocal done_count
                         async with sem:
                             if should_stop and should_stop():
                                 return
                             if self.on_start:
-                                await self.on_start(idx, total, kw)
+                                await self.on_start(orig_idx, total, kw)
                             try:
                                 res = await self._scan_keyword_browser(await _get_crawler(), kw)
                             except Exception as exc:
@@ -439,7 +663,7 @@ class EngineScanRunner:
                                     search_type=self.search_type,
                                 )
                             async with progress_lock:
-                                ordered[idx] = res
+                                served[orig_idx] = res
                                 done_count += 1
                                 cur = done_count
                             if on_progress:
@@ -447,10 +671,9 @@ class EngineScanRunner:
                             if not (should_stop and should_stop()):
                                 await asyncio.sleep(random.uniform(0.5, 1.1))
 
-                    await asyncio.gather(*[_worker(i, k) for i, k in enumerate(self.keywords, 1)])
-                    results = [ordered[i] for i in sorted(ordered)]
+                    await asyncio.gather(*[_worker(i, k) for i, k in remaining_entries])
             finally:
                 if crawler_cm is not None:
                     with contextlib.suppress(Exception):
                         await crawler_cm.__aexit__(None, None, None)
-        return results
+        return [served[i] for i in sorted(served)]

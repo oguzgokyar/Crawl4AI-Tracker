@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..deps import get_db
-from . import service
-from .schemas import ProjectCreateRequest, ProjectOverviewResponse, ProjectSummary
+from . import movers, service
+from .schemas import (
+    ProjectCreateRequest,
+    ProjectMoversResponse,
+    ProjectOverviewResponse,
+    ProjectSummary,
+)
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -35,3 +40,13 @@ async def project_overview(
     domain: str, db: AsyncSession = Depends(get_db)
 ) -> ProjectOverviewResponse:
     return await service.get_project_overview(db, domain)
+
+
+@router.get("/{domain}/movers", response_model=ProjectMoversResponse)
+async def project_movers(
+    domain: str,
+    period: str = Query(default="daily", pattern="^(daily|weekly|monthly)$"),
+    engine: str = Query(default="all"),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectMoversResponse:
+    return await movers.get_project_movers(db, domain, period=period, engine=engine)

@@ -57,6 +57,9 @@ class DatabaseManager:
             "rankings": [
                 ("top_competitors_json", "TEXT"),
             ],
+            "google_api_keys": [
+                ("provider", "TEXT DEFAULT 'serper' NOT NULL"),
+            ],
             "schedules": [
                 ("schedule_mode", "TEXT DEFAULT 'interval' NOT NULL"),
                 ("run_time", "TEXT DEFAULT '03:00' NOT NULL"),

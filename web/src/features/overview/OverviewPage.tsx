@@ -8,7 +8,6 @@ import {
   Radar,
   Search,
   Sparkles,
-  TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -23,9 +22,10 @@ import {
 import { routes } from '@/app/routes';
 import { apiFetch } from '@/shared/api/client';
 import type { ProjectOverview } from '@/shared/api/types';
-import { DeltaBadge, EngineBadge, RankBadge, StatCard } from '@/shared/components/Metrics';
+import { EngineBadge, StatCard } from '@/shared/components/Metrics';
 import { formatDateTime } from '@/shared/lib/cn';
 import { Badge, Button, Card, PageHeader, Skeleton } from '@/shared/ui/primitives';
+import { MoversSection } from './MoversSection';
 
 export default function OverviewPage() {
   const { domain = '' } = useParams<{ domain: string }>();
@@ -204,7 +204,7 @@ export default function OverviewPage() {
               </div>
             ) : null}
             <div className="flex items-center justify-between text-fg-secondary pt-1 border-t border-border-subtle">
-              <span>Google API Havuzu</span>
+              <span>Serper.dev API Havuzu</span>
               <Link to={routes.settingsApiPool()} className="font-mono text-[11px] text-fg-primary hover:text-accent tabular-nums">
                 {data.api_pool_remaining}/{data.api_pool_capacity} kalan
               </Link>
@@ -213,64 +213,8 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* Gainers & Losers */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-            <TrendingUp className="h-4 w-4" /> En Çok Yükselenler
-          </div>
-          {data.gainers.length === 0 ? (
-            <p className="text-xs text-fg-muted">Henüz yükseliş verisi yok.</p>
-          ) : (
-            <div className="space-y-1.5">
-              {data.gainers.map((m) => (
-                <Link
-                  key={`${m.keyword}-${m.engine}-${m.device}`}
-                  to={`${r.rankings()}?engine=${m.engine}&keyword=${encodeURIComponent(m.keyword)}`}
-                  className="flex items-center justify-between rounded-lg border border-border-subtle bg-bg-canvas px-3 py-2 text-xs hover:border-border-strong transition-colors"
-                >
-                  <div className="min-w-0 flex items-center gap-2">
-                    <span className="truncate font-medium">{m.keyword}</span>
-                    <EngineBadge engine={m.engine} />
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <RankBadge rank={m.rank} />
-                    <DeltaBadge delta={m.delta} />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card className="p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-rose-400">
-            <TrendingDown className="h-4 w-4" /> En Çok Düşenler
-          </div>
-          {data.losers.length === 0 ? (
-            <p className="text-xs text-fg-muted">Henüz düşüş verisi yok.</p>
-          ) : (
-            <div className="space-y-1.5">
-              {data.losers.map((m) => (
-                <Link
-                  key={`${m.keyword}-${m.engine}-${m.device}`}
-                  to={`${r.rankings()}?engine=${m.engine}&keyword=${encodeURIComponent(m.keyword)}`}
-                  className="flex items-center justify-between rounded-lg border border-border-subtle bg-bg-canvas px-3 py-2 text-xs hover:border-border-strong transition-colors"
-                >
-                  <div className="min-w-0 flex items-center gap-2">
-                    <span className="truncate font-medium">{m.keyword}</span>
-                    <EngineBadge engine={m.engine} />
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <RankBadge rank={m.rank} />
-                    <DeltaBadge delta={m.delta} />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
+      {/* Gainers & Losers with Period & Engine Filters */}
+      <MoversSection domain={domain} />
     </div>
   );
 }

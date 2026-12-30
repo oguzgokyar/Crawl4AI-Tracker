@@ -41,7 +41,7 @@ Her bağlantıda otomatik uygulanır:
 | `indexnow_keys`, `indexnow_submissions` | [[indexnow]] | IndexNow anahtarları ve gönderim geçmişi |
 | `backlink_profiles`, `backlink_submissions` | [[backlinks]] | Dizin tanıtım profilleri ve başvuru kayıtları |
 | `vault_secrets`, `domain_integrations` | [[credential-vault]] | Fernet şifreli kimlikler ve domain eşleştirmeleri |
-| `google_api_keys` | [[credential-vault]] | Günlük kotalı Custom Search API havuzu |
+| `google_api_keys` | [[credential-vault]] | Günlük kotalı Serper.dev Google SERP API havuzu |
 | `keyword_discoveries` | [[keywords]] | GSC/GA4/Ads/LLM aday kelime önbelleği |
 
 > [!warning] Değişmez Kural

@@ -10,7 +10,7 @@ tags:
   - generated
 source_files:
   - src/crawl4ai_tracker/main.py
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # API Yüzeyi (Otomatik Üretildi)
@@ -65,6 +65,7 @@ last_verified: 2026-12-27
 | `GET` | `/api/v1/projects` | List Projects |
 | `POST` | `/api/v1/projects` | Create Project |
 | `DELETE` | `/api/v1/projects/{domain}` | Delete Project |
+| `GET` | `/api/v1/projects/{domain}/movers` | Project Movers |
 | `GET` | `/api/v1/projects/{domain}/overview` | Project Overview |
 
 ## `rankings`

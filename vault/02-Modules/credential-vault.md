@@ -29,9 +29,9 @@ last_verified: 2026-12-27
 > Bu modül uygulamanın **şifreli kimlik bilgileri kasasıdır** (`modules/vault`). Proje dokümantasyon/AI hafıza kasası ise repo kökündeki `vault/` dizinidir.
 
 ## Sorumluluk
-- **Vault Secrets:** GSC, GA4, Google Ads, CLIProxyAPI ve Custom Search anahtarlarını Fernet (`VAULT_MASTER_KEY` env veya yerel `.vault.key`) ile şifreler; API/UI'a yalnızca maskelenmiş özet döner. CLIProxyAPI modelleri hem kayıt öncesi (`POST /vault/cliproxy/probe-models`) hem kayıt sonrası (`GET /vault/cliproxy/{id}/models`) canlı havuzdan çekilip seçilebilir.
+- **Vault Secrets:** GSC, GA4, Google Ads ve CLIProxyAPI anahtarlarını Fernet (`VAULT_MASTER_KEY` env veya yerel `.vault.key`) ile şifreler; API/UI'a yalnızca maskelenmiş özet döner. CLIProxyAPI modelleri hem kayıt öncesi (`POST /vault/cliproxy/probe-models`) hem kayıt sonrası (`GET /vault/cliproxy/{id}/models`) canlı havuzdan çekilip seçilebilir.
 - **Domain Integrations:** Her domain için hangi Vault kayıtlarının kullanılacağını eşler.
-- **Google API Pool:** Günlük kota sıfırlamalı çoklu Custom Search API + CX rotasyonu.
+- **Serper.dev API Pool:** Günlük kota sıfırlamalı çoklu Serper.dev anahtar rotasyonu (Web/Görsel/Video/Alışveriş; `google_api_keys`).
 
 ## Kritik Değişmezler (Invariants)
 - Çözülmüş hassas alanlar (`client_secret`, `refresh_token`, `api_key`, `private_key`) hiçbir API yanıtında ham olarak dönmez.

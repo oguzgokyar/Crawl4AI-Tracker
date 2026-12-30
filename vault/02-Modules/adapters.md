@@ -16,6 +16,7 @@ source_files:
   - src/crawl4ai_tracker/adapters/engines/duckduckgo.py
   - src/crawl4ai_tracker/adapters/browser/runtime.py
   - src/crawl4ai_tracker/adapters/browser/google_session.py
+  - src/crawl4ai_tracker/adapters/browser/serper_api.py
   - src/crawl4ai_tracker/adapters/connectors/google_auth.py
   - src/crawl4ai_tracker/adapters/connectors/gsc.py
   - src/crawl4ai_tracker/adapters/connectors/ga4.py

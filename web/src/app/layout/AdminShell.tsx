@@ -134,7 +134,7 @@ export function AdminShell() {
       { label: 'Tüm Projeler', to: routes.projects(), icon: FolderKanban },
       { label: 'Tüm Zamanlayıcılar', to: routes.schedules(), icon: Clock },
       { label: 'Kimlik Kasası (Vault)', to: routes.settingsVault(), icon: KeyRound },
-      { label: 'Google API Havuzu', to: routes.settingsApiPool(), icon: Globe },
+      { label: 'Serper.dev API Havuzu', to: routes.settingsApiPool(), icon: Globe },
       { label: 'Sistem Sağlığı', to: routes.settingsSystem(), icon: Activity },
     ],
   };

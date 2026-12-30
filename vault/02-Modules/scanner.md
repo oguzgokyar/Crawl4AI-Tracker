@@ -30,7 +30,7 @@ Durum makinesi (`idle → queued → running → paused_captcha | stopping`) ile
 ## Kritik Değişmezler (Invariants)
 - `ScanOrchestrator` yalnızca `app.state.scanner` üzerinden enjekte edilir; global değişken kullanılmaz.
 - Farklı arama motorları (`google`, `bing`, `yandex`, `duckduckgo`) paralel çalışır; aynı motor içindeki cihazlar sıralı kalır. Bing/DuckDuckGo/Yandex kelime bazında kontrollü eşzamanlılık (`ENGINE_CONCURRENCY`) kullanır.
-- Google Web taramalarında aktif ve kotası müsait Custom Search API anahtarı varsa tarayıcı açılmadan önce API havuzu denenir; hedef domain 1. sayfada bulunduğunda erken çıkış yapılır ve API yanıtı sonrası tarayıcı beklemesi uygulanmaz.
+- Google taramalarında aktif ve kotası müsait **Serper.dev** anahtarı (Web/Görsel/Video/Alışveriş) veya `SERPER_API_KEY` env varsa tarayıcı açılmadan önce öncelikli olarak `SERPER_CONCURRENCY=5` ile paralel çalıştırılır. Önceki sırası 1–10 olan kelimelerde `num=10` (1 kredi) ve erken çıkış, 11+ veya sırasız kelimelerde tek çağrıda `num=30` (2 kredi) uygulanır; aynı taramada Masaüstü + Mobil seçiliyse Serper.dev yanıtları tarama içi önbellekle (`serper_cache`) tekilleştirilir.
 - Manuel tarama başlatıldığında arka plan zamanlayıcı taraması çalışıyorsa kullanıcıya öncelik verilir.
 - Google CAPTCHA tespit edildiğinde yalnızca kalan `(engine, device, keywords)` kuyruğu `_paused_context["jobs"]` içinde saklanır; kullanıcı doğrulama penceresini kapattıktan sonra `/scanner/captcha/resolve` ile tam kaldığı yerden devam eder (`build_google_browser_spec` tüm tarayıcı/kontrol/doğrulama süreçlerinde aynı profil/UA/dil ayarını paylaşır).
 

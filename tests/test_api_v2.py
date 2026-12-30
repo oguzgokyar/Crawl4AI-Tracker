@@ -216,15 +216,15 @@ async def test_keywords_vault_scheduler_and_indexnow(api_client) -> None:
     assert in_resp.status_code == 200
     assert len(in_resp.json()["api_key"]) == 32
 
-    # Google API Pool
+    # Serper.dev API Pool
     gk_resp = await client.post(
         "/api/v1/settings/google-keys",
-        json={"name": "Key 1", "api_key": "AIzaSyTest123456", "cx": "cx12345", "daily_limit": 100},
+        json={"name": "Serper Key 1", "api_key": "serper-test-key-123456", "daily_limit": 2500},
     )
     assert gk_resp.status_code == 201
     pool = (await client.get("/api/v1/settings/google-keys")).json()
     assert pool["total_keys"] == 1
-    assert pool["total_remaining"] == 100
+    assert pool["total_remaining"] == 2500
 
 
 async def test_system_health_and_dedicated_spa_routes(api_client) -> None:
@@ -406,3 +406,80 @@ async def test_cliproxy_probe_relevance_scoring_and_matrix_ads(api_client, monke
     rows_by_kw = {r["keyword"]: r for r in mat["rows"]}
     assert rows_by_kw["mikro beton"]["ads_metrics"]["search_volume"] == 480
     assert rows_by_kw["mikro çimento"]["ads_metrics"]["cpc_high"] == 18.39
+
+
+async def test_project_movers_periods_engines_and_full_list(api_client) -> None:
+    from crawl4ai_tracker.core.models import Ranking
+
+    client, app = api_client
+    kws = [f"kw-{i}" for i in range(1, 9)] + ["drop-one", "bing-rise", "excluded-kw"]
+    await client.post("/api/v1/projects", json={"domain": "movers.test", "keywords": kws})
+    await client.put(
+        "/api/v1/projects/movers.test/keywords",
+        json={"keywords": [k for k in kws if k != "excluded-kw"], "excluded": ["excluded-kw"]},
+    )
+
+    # Seed historical rankings across 30 days:
+    # - kw-1..kw-8 (8 items -> must NOT be truncated to 5!):
+    #   day -29: rank 25 -> day -7: rank 15 -> day -1: rank 10 -> today: rank 9 (+1 daily, +6 weekly, +16 monthly)
+    # - drop-one: day -1: rank 4 -> today: rank 5 (-1 daily loser)
+    # - bing-rise (bing): day -1: rank 12 -> today: rank 10 (+2 daily on bing)
+    # - excluded-kw: day -1: rank 20 -> today: rank 1 (must be excluded from movers)
+    async with app.state.db.session_factory() as session:
+        rows: list[Ranking] = []
+        for idx in range(1, 9):
+            kw = f"kw-{idx}"
+            rows.extend(
+                [
+                    Ranking(domain="movers.test", keyword=kw, engine="google", device="desktop", search_type="web", found=True, rank=25, scanned_at="2026-12-01 12:00:00"),
+                    Ranking(domain="movers.test", keyword=kw, engine="google", device="desktop", search_type="web", found=True, rank=15, scanned_at="2026-12-23 12:00:00"),
+                    Ranking(domain="movers.test", keyword=kw, engine="google", device="desktop", search_type="web", found=True, rank=10, scanned_at="2026-12-29 12:00:00"),
+                    Ranking(domain="movers.test", keyword=kw, engine="google", device="desktop", search_type="web", found=True, rank=9, scanned_at="2026-12-30 12:00:00"),
+                ]
+            )
+        rows.extend(
+            [
+                Ranking(domain="movers.test", keyword="drop-one", engine="google", device="desktop", search_type="web", found=True, rank=4, scanned_at="2026-12-29 12:00:00"),
+                Ranking(domain="movers.test", keyword="drop-one", engine="google", device="desktop", search_type="web", found=True, rank=5, scanned_at="2026-12-30 12:00:00"),
+                Ranking(domain="movers.test", keyword="bing-rise", engine="bing", device="desktop", search_type="web", found=True, rank=12, scanned_at="2026-12-29 12:00:00"),
+                Ranking(domain="movers.test", keyword="bing-rise", engine="bing", device="desktop", search_type="web", found=True, rank=10, scanned_at="2026-12-30 12:00:00"),
+                Ranking(domain="movers.test", keyword="excluded-kw", engine="google", device="desktop", search_type="web", found=True, rank=20, scanned_at="2026-12-29 12:00:00"),
+                Ranking(domain="movers.test", keyword="excluded-kw", engine="google", device="desktop", search_type="web", found=True, rank=1, scanned_at="2026-12-30 12:00:00"),
+            ]
+        )
+        session.add_all(rows)
+        await session.commit()
+
+    # 1. Daily + all engines: 8 google (+1) + 1 bing (+2) = 9 gainers, 1 loser (-1), excluded omitted
+    daily_all = (await client.get("/api/v1/projects/movers.test/movers?period=daily&engine=all")).json()
+    assert daily_all["total_gainers"] == 9
+    assert len(daily_all["gainers"]) == 9
+    assert daily_all["gainers"][0]["keyword"] == "bing-rise"
+    assert daily_all["gainers"][0]["delta"] == 2
+    assert all(m["keyword"] != "excluded-kw" for m in daily_all["gainers"])
+    assert daily_all["total_losers"] == 1
+    assert daily_all["losers"][0]["keyword"] == "drop-one"
+    assert daily_all["losers"][0]["delta"] == -1
+
+    # 2. Engine filter: google only vs bing only
+    daily_google = (await client.get("/api/v1/projects/movers.test/movers?period=daily&engine=google")).json()
+    assert daily_google["total_gainers"] == 8
+    assert all(m["engine"] == "google" and m["delta"] == 1 for m in daily_google["gainers"])
+
+    daily_bing = (await client.get("/api/v1/projects/movers.test/movers?period=daily&engine=bing")).json()
+    assert daily_bing["total_gainers"] == 1
+    assert daily_bing["gainers"][0]["keyword"] == "bing-rise"
+    assert daily_bing["total_losers"] == 0
+
+    # 3. Weekly vs Monthly deltas for kw-1
+    weekly = (await client.get("/api/v1/projects/movers.test/movers?period=weekly&engine=google")).json()
+    kw1_w = next(m for m in weekly["gainers"] if m["keyword"] == "kw-1")
+    assert kw1_w["prev_rank"] == 15
+    assert kw1_w["rank"] == 9
+    assert kw1_w["delta"] == 6
+
+    monthly = (await client.get("/api/v1/projects/movers.test/movers?period=monthly&engine=google")).json()
+    kw1_m = next(m for m in monthly["gainers"] if m["keyword"] == "kw-1")
+    assert kw1_m["prev_rank"] == 25
+    assert kw1_m["rank"] == 9
+    assert kw1_m["delta"] == 16

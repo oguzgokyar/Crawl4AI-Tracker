@@ -38,6 +38,7 @@ function WebSocketBridge() {
           void qc.invalidateQueries({ queryKey: ['keyword-detail', domain] });
           void qc.invalidateQueries({ queryKey: ['matrix', domain] });
           void qc.invalidateQueries({ queryKey: ['overview', domain] });
+          void qc.invalidateQueries({ queryKey: ['overview-movers', domain] });
         } else {
           void qc.invalidateQueries({ queryKey: ['rankings'] });
           void qc.invalidateQueries({ queryKey: ['keyword-detail'] });
@@ -91,6 +92,7 @@ function WebSocketBridge() {
             }
             void qc.invalidateQueries({ queryKey: ['projects'] });
             void qc.invalidateQueries({ queryKey: ['overview'] });
+            void qc.invalidateQueries({ queryKey: ['overview-movers'] });
             void qc.invalidateQueries({ queryKey: ['rankings'] });
             void qc.invalidateQueries({ queryKey: ['keyword-detail'] });
             void qc.invalidateQueries({ queryKey: ['matrix'] });

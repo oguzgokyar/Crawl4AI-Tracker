@@ -6,25 +6,11 @@ import { toast } from 'sonner';
 import { routes } from '@/app/routes';
 import { apiFetch } from '@/shared/api/client';
 import type { DomainIntegration, VaultSecret } from '@/shared/api/types';
-import { Button, Card, Input, PageHeader, Select } from '@/shared/ui/primitives';
+import { Badge, Button, Card, Input, PageHeader, Select } from '@/shared/ui/primitives';
 import { ModelPicker } from './ModelPicker';
 
-export default function IntegrationsPage() {
-  const { domain = '' } = useParams<{ domain: string }>();
-  const qc = useQueryClient();
-
-  const { data: secrets = [] } = useQuery({
-    queryKey: ['vault-secrets'],
-    queryFn: () => apiFetch<VaultSecret[]>('/vault/secrets'),
-  });
-
-  const { data: integration } = useQuery({
-    queryKey: ['integration', domain],
-    queryFn: () => apiFetch<DomainIntegration>(`/projects/${encodeURIComponent(domain)}/integrations`),
-    enabled: Boolean(domain),
-  });
-
-  const [form, setForm] = useState<DomainIntegration>({
+function emptyForm(domain: string): DomainIntegration {
+  return {
     domain,
     gsc_vault_id: null,
     gsc_site_url: '',
@@ -36,11 +22,75 @@ export default function IntegrationsPage() {
     llm_vault_id: null,
     llm_model: '',
     updated_at: null,
+  };
+}
+
+function formsEqual(a: DomainIntegration, b: DomainIntegration): boolean {
+  return (
+    a.gsc_vault_id === b.gsc_vault_id &&
+    a.gsc_site_url === b.gsc_site_url &&
+    a.ga4_vault_id === b.ga4_vault_id &&
+    a.ga4_property_id === b.ga4_property_id &&
+    a.gads_vault_id === b.gads_vault_id &&
+    a.gads_customer_id === b.gads_customer_id &&
+    a.gads_login_customer_id === b.gads_login_customer_id &&
+    a.llm_vault_id === b.llm_vault_id &&
+    a.llm_model === b.llm_model
+  );
+}
+
+export default function IntegrationsPage() {
+  const { domain = '' } = useParams<{ domain: string }>();
+  const qc = useQueryClient();
+
+  const { data: secrets = [] } = useQuery({
+    queryKey: ['vault-secrets'],
+    queryFn: () => apiFetch<VaultSecret[]>('/vault/secrets'),
   });
 
+  const { data: integration, isLoading: loadingIntegration } = useQuery({
+    queryKey: ['integration', domain],
+    queryFn: () => apiFetch<DomainIntegration>(`/projects/${encodeURIComponent(domain)}/integrations`),
+    enabled: Boolean(domain),
+  });
+
+  const [form, setForm] = useState<DomainIntegration>(() => emptyForm(domain));
+  const [hydratedDomain, setHydratedDomain] = useState<string>('');
+  const [dirty, setDirty] = useState(false);
+
   useEffect(() => {
-    if (integration) setForm(integration);
-  }, [integration]);
+    setForm(emptyForm(domain));
+    setHydratedDomain('');
+    setDirty(false);
+  }, [domain]);
+
+  useEffect(() => {
+    if (!integration || integration.domain !== domain) return;
+    if (hydratedDomain !== domain || !dirty) {
+      setForm(integration);
+      setHydratedDomain(domain);
+      setDirty(false);
+    }
+  }, [integration, domain, hydratedDomain, dirty]);
+
+  const updateForm = (patch: Partial<DomainIntegration>) => {
+    setForm((prev) => {
+      const next = { ...prev, ...patch };
+      const baseline = integration && integration.domain === domain ? integration : emptyForm(domain);
+      setDirty(!formsEqual(next, baseline));
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 
   const saveMut = useMutation({
     mutationFn: () =>
@@ -50,6 +100,9 @@ export default function IntegrationsPage() {
       }),
     onSuccess: (saved) => {
       qc.setQueryData(['integration', domain], saved);
+      setForm(saved);
+      setHydratedDomain(domain);
+      setDirty(false);
       toast.success('Proje entegrasyon eşleştirmeleri kaydedildi.');
     },
     onError: (err: Error) => toast.error(err.message),
@@ -70,13 +123,19 @@ export default function IntegrationsPage() {
         description="Vault kasasındaki hesapları bu alan adına bağlayın."
         actions={
           <>
+            {dirty ? <Badge tone="amber">Kaydedilmemiş değişiklik var</Badge> : null}
             <Link to={routes.settingsVault()}>
               <Button variant="secondary" size="sm">
-                <KeyRound className="h-3.5 w-3.5" /> Vault'u Yönet
+                <KeyRound className="h-3.5 w-3.5" /> Vault&apos;u Yönet
               </Button>
             </Link>
-            <Button variant="primary" size="sm" onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
-              <Save className="h-3.5 w-3.5" /> Kaydet
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => saveMut.mutate()}
+              disabled={saveMut.isPending || (loadingIntegration && hydratedDomain !== domain)}
+            >
+              <Save className="h-3.5 w-3.5" /> {saveMut.isPending ? 'Kaydediliyor...' : 'Kaydet'}
             </Button>
           </>
         }
@@ -87,7 +146,7 @@ export default function IntegrationsPage() {
           <h2 className="text-xs font-semibold">Google Search Console (GSC)</h2>
           <Select
             value={form.gsc_vault_id ?? ''}
-            onChange={(e) => setForm({ ...form, gsc_vault_id: optInt(e.target.value) })}
+            onChange={(e) => updateForm({ gsc_vault_id: optInt(e.target.value) })}
           >
             <option value="">Hesap seçin...</option>
             {googleSecrets.map((s) => (
@@ -99,7 +158,7 @@ export default function IntegrationsPage() {
           <Input
             placeholder={`sc-domain:${domain}`}
             value={form.gsc_site_url}
-            onChange={(e) => setForm({ ...form, gsc_site_url: e.target.value })}
+            onChange={(e) => updateForm({ gsc_site_url: e.target.value })}
           />
         </Card>
 
@@ -107,7 +166,7 @@ export default function IntegrationsPage() {
           <h2 className="text-xs font-semibold">Google Analytics 4 (GA4)</h2>
           <Select
             value={form.ga4_vault_id ?? ''}
-            onChange={(e) => setForm({ ...form, ga4_vault_id: optInt(e.target.value) })}
+            onChange={(e) => updateForm({ ga4_vault_id: optInt(e.target.value) })}
           >
             <option value="">Hesap seçin...</option>
             {googleSecrets.map((s) => (
@@ -119,7 +178,7 @@ export default function IntegrationsPage() {
           <Input
             placeholder="properties/123456789"
             value={form.ga4_property_id}
-            onChange={(e) => setForm({ ...form, ga4_property_id: e.target.value })}
+            onChange={(e) => updateForm({ ga4_property_id: e.target.value })}
           />
         </Card>
 
@@ -127,7 +186,7 @@ export default function IntegrationsPage() {
           <h2 className="text-xs font-semibold">Google Ads</h2>
           <Select
             value={form.gads_vault_id ?? ''}
-            onChange={(e) => setForm({ ...form, gads_vault_id: optInt(e.target.value) })}
+            onChange={(e) => updateForm({ gads_vault_id: optInt(e.target.value) })}
           >
             <option value="">Google Ads hesabı seçin...</option>
             {adsSecrets.map((s) => (
@@ -140,21 +199,21 @@ export default function IntegrationsPage() {
             <Input
               placeholder="Customer ID (123-456-7890)"
               value={form.gads_customer_id}
-              onChange={(e) => setForm({ ...form, gads_customer_id: e.target.value })}
+              onChange={(e) => updateForm({ gads_customer_id: e.target.value })}
             />
             <Input
               placeholder="MCC Login ID (opsiyonel)"
               value={form.gads_login_customer_id}
-              onChange={(e) => setForm({ ...form, gads_login_customer_id: e.target.value })}
+              onChange={(e) => updateForm({ gads_login_customer_id: e.target.value })}
             />
           </div>
         </Card>
 
         <Card className="p-4 space-y-3">
-          <h2 className="text-xs font-semibold">CLIProxyAPI (LLM Site Analizi & Alaka Puanı)</h2>
+          <h2 className="text-xs font-semibold">CLIProxyAPI (LLM Site Analizi &amp; Alaka Puanı)</h2>
           <Select
             value={form.llm_vault_id ?? ''}
-            onChange={(e) => setForm({ ...form, llm_vault_id: optInt(e.target.value) })}
+            onChange={(e) => updateForm({ llm_vault_id: optInt(e.target.value) })}
           >
             <option value="">LLM profili seçin...</option>
             {llmSecrets.map((s) => (
@@ -167,7 +226,7 @@ export default function IntegrationsPage() {
             <ModelPicker
               vaultId={form.llm_vault_id}
               value={form.llm_model}
-              onChange={(model) => setForm({ ...form, llm_model: model })}
+              onChange={(model) => updateForm({ llm_model: model })}
               allowDefaultEmpty
             />
           ) : (

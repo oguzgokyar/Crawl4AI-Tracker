@@ -30,14 +30,14 @@ Her ekran kendi kalıcı, paylaşılabilir ve F5 yenilemeye dayanıklı özel UR
 | `/projects` | `ProjectsPage` — Tüm projeler |
 | `/schedules` | `GlobalSchedulesPage` — Merkezi zamanlayıcı takvimi |
 | `/settings/vault` | `VaultPage` — Şifreli Kimlik Kasası |
-| `/settings/api-pool` | `ApiPoolPage` — Google Custom Search API Havuzu |
+| `/settings/api-pool` | `ApiPoolPage` — Serper.dev API Havuzu |
 | `/settings/system` | `SystemHealthPage` — Doctor / Sistem Sağlığı |
 
 ## Proje Rotaları (`/projects/:domain/...`)
 
 | URL | Query Parametreleri | Sayfa Bileşeni |
 |---|---|---|
-| `/projects/:domain/overview` | — | `OverviewPage` |
+| `/projects/:domain/overview` | `?period=daily\|weekly\|monthly&engine=` | `OverviewPage` + `MoversSection` |
 | `/projects/:domain/rankings` | `?engine=&vertical=&device=&q=&filter=&keyword=` | `RankingsPage` + `KeywordDetailSheet` |
 | `/projects/:domain/matrix` | `?vertical=` | `MatrixPage` |
 | `/projects/:domain/scan` | — | `ScannerPage` |

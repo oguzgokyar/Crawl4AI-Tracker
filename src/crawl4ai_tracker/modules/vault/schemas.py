@@ -67,8 +67,8 @@ class DomainIntegrationUpdate(BaseModel):
 class GoogleApiKeyOut(BaseModel):
     id: int
     name: str
+    provider: str = "serper"
     api_key_masked: str
-    cx: str
     daily_limit: int
     usage_today: int
     remaining: int
@@ -89,14 +89,12 @@ class GoogleApiPoolResponse(BaseModel):
 class GoogleApiKeyCreate(BaseModel):
     name: str = Field(..., min_length=1)
     api_key: str = Field(..., min_length=5)
-    cx: str = Field(..., min_length=3)
-    daily_limit: int = Field(default=100, ge=1, le=10000)
+    daily_limit: int = Field(default=2500, ge=1, le=100000)
 
 
 class GoogleApiKeyTestRequest(BaseModel):
     id: int | None = None
     api_key: str | None = None
-    cx: str | None = None
 
 
 class CliproxyModelEntry(BaseModel):
