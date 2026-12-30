@@ -3,64 +3,49 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import subprocess
 import sys
 import threading
-from pathlib import Path
 from typing import Any
 
 from ...core.config import DEVICE_PROFILES, LANGUAGES, PROJECT_ROOT, get_settings
+from .discovery import discover_playwright_installations, required_chromium_dir
 
 _captcha_proc_lock = threading.Lock()
 _captcha_proc: subprocess.Popen[Any] | None = None
+_runtime_lock = threading.Lock()
 
 _settings = get_settings()
 DATA_DIR = str(_settings.data_dir)
 SHARED_SCRIPTS_DIR = _settings.shared_scripts_dir
 SHARED_BROWSERS_DIR = _settings.shared_browsers_dir
+_active_runtime_state: dict[str, str] = {
+    "mode": "auto",
+    "browsers_path": "",
+    "profile_dir": "",
+    "cdp_url": _settings.browser_cdp_url.strip(),
+    "source": "auto",
+}
 
 
-def required_chromium_dir() -> str | None:
-    try:
-        import playwright
-
-        manifest = Path(playwright.__file__).parent / "driver" / "package" / "browsers.json"
-        for browser in json.loads(manifest.read_text(encoding="utf-8")).get("browsers", []):
-            if browser.get("name") == "chromium":
-                return f"chromium-{browser['revision']}"
-    except Exception:
-        pass
-    return None
+def default_profile_dir() -> str:
+    cfg = get_settings()
+    if cfg.browser_profile_dir.strip():
+        return os.path.abspath(os.path.expanduser(cfg.browser_profile_dir.strip()))
+    return os.path.join(str(cfg.data_dir.resolve()), "chrome_profile_seo")
 
 
-def _has_chromium(path: str) -> bool:
-    if not path:
-        return False
-    wanted = required_chromium_dir()
-    if wanted:
-        return os.path.isdir(os.path.join(path, wanted))
-    try:
-        return any(
-            name.startswith("chromium") and os.path.isdir(os.path.join(path, name))
-            for name in os.listdir(path)
-        )
-    except OSError:
-        return False
-
-
-def configure_playwright_browsers() -> str | None:
-    current = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")
-    if current and _has_chromium(current):
-        return current
-    if _has_chromium(SHARED_BROWSERS_DIR):
-        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = SHARED_BROWSERS_DIR
-        return SHARED_BROWSERS_DIR
-    if current:
-        default_cache = os.path.join(os.path.expanduser("~"), ".cache", "ms-playwright")
-        if _has_chromium(default_cache):
-            os.environ.pop("PLAYWRIGHT_BROWSERS_PATH", None)
+def configure_playwright_browsers(preferred_path: str | None = None) -> str | None:
+    extra = [preferred_path] if preferred_path else None
+    report = discover_playwright_installations(extra_paths=extra)
+    chosen = report.get("recommended_path")
+    if chosen:
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(chosen)
+        return str(chosen)
+    if preferred_path and os.path.isdir(preferred_path):
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = preferred_path
+        return preferred_path
     return os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
 
 
@@ -121,11 +106,84 @@ def _resolve() -> tuple[str, Any]:
         shared = _load_shared()
         if shared is not None:
             return "server", shared
-    profile = os.path.join(DATA_DIR, "chrome_profile_seo")
+    profile = default_profile_dir()
     return "embedded", EmbeddedSEO(profile)
 
 
 MODE, SEO = _resolve()
+
+
+def apply_browser_runtime_config(
+    *,
+    mode: str = "auto",
+    browsers_path: str = "",
+    profile_dir: str = "",
+    cdp_url: str = "",
+) -> dict[str, str]:
+    """Hot-apply browser path, isolated profile dir, and optional CDP endpoint without restart."""
+    clean_mode = (mode or "auto").strip().lower()
+    if clean_mode not in ("auto", "custom_path", "cdp"):
+        clean_mode = "auto"
+
+    resolved_profile = (
+        os.path.abspath(os.path.expanduser(profile_dir.strip()))
+        if profile_dir.strip()
+        else default_profile_dir()
+    )
+
+    with _runtime_lock:
+        if isinstance(SEO, EmbeddedSEO):
+            SEO.profile = resolved_profile
+
+        effective_path = ""
+        effective_cdp = ""
+        effective_source = "auto"
+
+        if clean_mode == "cdp":
+            effective_cdp = cdp_url.strip()
+            effective_source = "cdp"
+        elif clean_mode == "custom_path" and browsers_path.strip():
+            custom = os.path.abspath(os.path.expanduser(browsers_path.strip()))
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = custom
+            effective_path = custom
+            effective_source = "custom_path"
+        else:
+            chosen = configure_playwright_browsers()
+            effective_path = chosen or ""
+            report = discover_playwright_installations([effective_path] if effective_path else None)
+            matched = next(
+                (i for i in report["installations"] if i["path"] == effective_path),
+                None,
+            )
+            effective_source = str(matched["source"]) if matched else "auto"
+
+        _active_runtime_state.update(
+            {
+                "mode": clean_mode,
+                "browsers_path": effective_path,
+                "profile_dir": resolved_profile,
+                "cdp_url": effective_cdp,
+                "source": effective_source,
+            }
+        )
+        return dict(_active_runtime_state)
+
+
+def get_active_browser_runtime() -> dict[str, str]:
+    with _runtime_lock:
+        state = dict(_active_runtime_state)
+    if not state.get("profile_dir"):
+        state["profile_dir"] = str(getattr(SEO, "profile", default_profile_dir()))
+    if not state.get("browsers_path") and state.get("mode") != "cdp":
+        state["browsers_path"] = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")
+    return state
+
+
+def get_active_cdp_url() -> str:
+    with _runtime_lock:
+        if _active_runtime_state.get("mode") == "cdp":
+            return _active_runtime_state.get("cdp_url", "").strip()
+    return ""
 
 
 def is_server_mode() -> bool:
@@ -223,8 +281,14 @@ __all__ = [
     "MODE",
     "PROJECT_ROOT",
     "SEO",
+    "apply_browser_runtime_config",
     "build_google_browser_spec",
+    "configure_playwright_browsers",
+    "default_profile_dir",
+    "discover_playwright_installations",
     "ensure_cdp_chrome",
+    "get_active_browser_runtime",
+    "get_active_cdp_url",
     "get_heavy_job",
     "is_captcha_browser_open",
     "is_server_mode",

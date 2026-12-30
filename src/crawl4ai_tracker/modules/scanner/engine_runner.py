@@ -18,6 +18,7 @@ from ...adapters.browser.runtime import (
     SEO,
     build_google_browser_spec,
     ensure_cdp_chrome,
+    get_active_cdp_url,
     is_captcha_browser_open,
     is_server_mode,
 )
@@ -92,6 +93,17 @@ class EngineScanRunner:
                 else f"_EDGE_S=mkt={self.location}-{self.location};"
             )
             headers["Cookie"] = f"SRCHHPGUSR=ADLT=OFF&NRSLT=30; {mkt}"
+
+        custom_cdp = get_active_cdp_url()
+        if custom_cdp:
+            return BrowserConfig(
+                cdp_url=custom_cdp,
+                create_isolated_context=True,
+                headers=headers,
+                text_mode=is_web,
+                light_mode=True,
+                verbose=False,
+            )
 
         if self.engine.name == "google" and is_server_mode():
             if ensure_cdp_chrome():

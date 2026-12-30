@@ -7,8 +7,15 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 
-# Stage 2: Crawl4AI + Playwright Chromium + FastAPI single-port server
-FROM mcr.microsoft.com/playwright/python:v1.62.0-noble
+# Stage 2: Crawl4AI + Playwright + FastAPI single-port server
+# Default BASE_IMAGE already bundles Playwright Chromium in /ms-playwright (no duplicate download).
+# For VPS hosts sharing an existing read-only Playwright directory (- /host/ms-playwright:/shared-browsers:ro),
+# you may build with: --build-arg BASE_IMAGE=python:3.12-slim --build-arg INSTALL_CHROMIUM=0
+ARG BASE_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble
+FROM ${BASE_IMAGE}
+
+ARG INSTALL_CHROMIUM=0
+ARG SOURCE_COMMIT=unknown
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,10 +23,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SEO_BROWSER_MODE=embedded \
     SEO_DATA_DIR=/data \
     SEO_WEB_DIST_DIR=/app/web/dist \
+    SEO_BUILD_SHA=${SOURCE_COMMIT} \
     PORT=8080
-
-ARG SOURCE_COMMIT=unknown
-ENV SEO_BUILD_SHA=${SOURCE_COMMIT}
 
 WORKDIR /app
 COPY pyproject.toml README.md alembic.ini ./
@@ -29,8 +34,11 @@ COPY --from=web-builder /build/web/dist ./web/dist
 
 RUN pip install --no-cache-dir . \
  && python -c "import hashlib, json, os, tomllib; from datetime import UTC, datetime; from pathlib import Path; p=tomllib.loads(Path('pyproject.toml').read_text()); deps=sorted(str(d).strip() for d in p['project']['dependencies'] if str(d).strip()); Path('.build_meta.json').write_text(json.dumps({'sha': os.environ.get('SEO_BUILD_SHA','unknown'), 'built_at': datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'), 'deps_hash': hashlib.sha256('\n'.join(deps).encode()).hexdigest()[:16]}))" \
- && python -m playwright install chromium \
- && (crawl4ai-setup || true) \
+ && if [ "$INSTALL_CHROMIUM" = "1" ]; then \
+      python -m playwright install --with-deps chromium; \
+    elif [ ! -d "/ms-playwright" ]; then \
+      python -m playwright install-deps chromium; \
+    fi \
  && mkdir -p /data
 
 VOLUME ["/data"]

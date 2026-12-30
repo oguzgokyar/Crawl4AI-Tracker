@@ -70,3 +70,44 @@ class UpdateStatusResponse(BaseModel):
     target_sha: str | None = None
     error: str | None = None
     logs: list[str] = Field(default_factory=list)
+
+
+class DiscoveredBrowserItem(BaseModel):
+    path: str
+    source: str
+    revisions: list[str] = Field(default_factory=list)
+    compatible: bool = False
+    read_only: bool = False
+
+
+class BrowserSettingsOut(BaseModel):
+    mode: str = "auto"
+    browsers_path: str = ""
+    profile_dir: str = ""
+    cdp_url: str = ""
+    default_profile_dir: str = ""
+    active_browsers_path: str = ""
+    active_profile_dir: str = ""
+    active_cdp_url: str = ""
+    active_source: str = "auto"
+    required_revision: str = "chromium"
+    recommended_path: str | None = None
+    discovered: list[DiscoveredBrowserItem] = Field(default_factory=list)
+    updated_at: str | None = None
+
+
+class BrowserSettingsUpdate(BaseModel):
+    mode: str = Field(default="auto")
+    browsers_path: str = Field(default="")
+    profile_dir: str = Field(default="")
+    cdp_url: str = Field(default="")
+
+
+class BrowserTestResponse(BaseModel):
+    success: bool
+    mode: str
+    browser_version: str = ""
+    browsers_path: str = ""
+    profile_dir: str = ""
+    duration_ms: int = 0
+    message: str = ""

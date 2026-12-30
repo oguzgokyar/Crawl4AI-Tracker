@@ -435,6 +435,40 @@ export interface UpdateStatus {
   logs: string[];
 }
 
+export interface DiscoveredBrowserItem {
+  path: string;
+  source: string;
+  revisions: string[];
+  compatible: boolean;
+  read_only: boolean;
+}
+
+export interface BrowserSettings {
+  mode: 'auto' | 'custom_path' | 'cdp' | string;
+  browsers_path: string;
+  profile_dir: string;
+  cdp_url: string;
+  default_profile_dir: string;
+  active_browsers_path: string;
+  active_profile_dir: string;
+  active_cdp_url: string;
+  active_source: string;
+  required_revision: string;
+  recommended_path: string | null;
+  discovered: DiscoveredBrowserItem[];
+  updated_at: string | null;
+}
+
+export interface BrowserTestResult {
+  success: boolean;
+  mode: string;
+  browser_version: string;
+  browsers_path: string;
+  profile_dir: string;
+  duration_ms: number;
+  message: string;
+}
+
 export interface AgentToolInfo {
   name: string;
   scope: 'read' | 'read/write' | string;

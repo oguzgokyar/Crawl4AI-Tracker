@@ -55,6 +55,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/browser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Browser Config */
+        get: operations["get_browser_config_api_v1_system_browser_get"];
+        /** Update Browser Config */
+        put: operations["update_browser_config_api_v1_system_browser_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/browser/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Browser Config */
+        post: operations["test_browser_config_api_v1_system_browser_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/update/check": {
         parameters: {
             query?: never;
@@ -2179,6 +2214,120 @@ export interface components {
              */
             file: string;
         };
+        /** BrowserSettingsOut */
+        BrowserSettingsOut: {
+            /**
+             * Mode
+             * @default auto
+             */
+            mode: string;
+            /**
+             * Browsers Path
+             * @default
+             */
+            browsers_path: string;
+            /**
+             * Profile Dir
+             * @default
+             */
+            profile_dir: string;
+            /**
+             * Cdp Url
+             * @default
+             */
+            cdp_url: string;
+            /**
+             * Default Profile Dir
+             * @default
+             */
+            default_profile_dir: string;
+            /**
+             * Active Browsers Path
+             * @default
+             */
+            active_browsers_path: string;
+            /**
+             * Active Profile Dir
+             * @default
+             */
+            active_profile_dir: string;
+            /**
+             * Active Cdp Url
+             * @default
+             */
+            active_cdp_url: string;
+            /**
+             * Active Source
+             * @default auto
+             */
+            active_source: string;
+            /**
+             * Required Revision
+             * @default chromium
+             */
+            required_revision: string;
+            /** Recommended Path */
+            recommended_path?: string | null;
+            /** Discovered */
+            discovered?: components["schemas"]["DiscoveredBrowserItem"][];
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** BrowserSettingsUpdate */
+        BrowserSettingsUpdate: {
+            /**
+             * Mode
+             * @default auto
+             */
+            mode: string;
+            /**
+             * Browsers Path
+             * @default
+             */
+            browsers_path: string;
+            /**
+             * Profile Dir
+             * @default
+             */
+            profile_dir: string;
+            /**
+             * Cdp Url
+             * @default
+             */
+            cdp_url: string;
+        };
+        /** BrowserTestResponse */
+        BrowserTestResponse: {
+            /** Success */
+            success: boolean;
+            /** Mode */
+            mode: string;
+            /**
+             * Browser Version
+             * @default
+             */
+            browser_version: string;
+            /**
+             * Browsers Path
+             * @default
+             */
+            browsers_path: string;
+            /**
+             * Profile Dir
+             * @default
+             */
+            profile_dir: string;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+        };
         /** CaptchaStatusResponse */
         CaptchaStatusResponse: {
             /**
@@ -2366,6 +2515,25 @@ export interface components {
              * @default
              */
             extra_instructions: string;
+        };
+        /** DiscoveredBrowserItem */
+        DiscoveredBrowserItem: {
+            /** Path */
+            path: string;
+            /** Source */
+            source: string;
+            /** Revisions */
+            revisions?: string[];
+            /**
+             * Compatible
+             * @default false
+             */
+            compatible: boolean;
+            /**
+             * Read Only
+             * @default false
+             */
+            read_only: boolean;
         };
         /** DiscoveryApplyRequest */
         DiscoveryApplyRequest: {
@@ -3668,6 +3836,79 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    get_browser_config_api_v1_system_browser_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSettingsOut"];
+                };
+            };
+        };
+    };
+    update_browser_config_api_v1_system_browser_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_browser_config_api_v1_system_browser_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserTestResponse"];
                 };
             };
         };

@@ -14,6 +14,7 @@ source_files:
   - src/crawl4ai_tracker/adapters/engines/bing.py
   - src/crawl4ai_tracker/adapters/engines/yandex.py
   - src/crawl4ai_tracker/adapters/engines/duckduckgo.py
+  - src/crawl4ai_tracker/adapters/browser/discovery.py
   - src/crawl4ai_tracker/adapters/browser/runtime.py
   - src/crawl4ai_tracker/adapters/browser/google_session.py
   - src/crawl4ai_tracker/adapters/browser/serper_api.py

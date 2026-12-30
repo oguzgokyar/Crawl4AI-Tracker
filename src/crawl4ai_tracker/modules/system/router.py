@@ -15,8 +15,11 @@ from ...core.migrate_legacy import migrate_legacy_reports
 from ..agent_api.security import get_agent_limiter, get_agent_runtime
 from ..deps import get_db, get_db_manager, get_event_bus, get_scanner, get_updater
 from ..scanner.orchestrator import ScanOrchestrator
-from . import backup, service
+from . import backup, browser_settings, service
 from .schemas import (
+    BrowserSettingsOut,
+    BrowserSettingsUpdate,
+    BrowserTestResponse,
     SystemHealthResponse,
     SystemMetaResponse,
     UpdateCheckResponse,
@@ -44,6 +47,28 @@ async def system_health(
 async def run_legacy_migration(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
     stats = await migrate_legacy_reports(db, get_settings().legacy_reports_dir)
     return {"success": True, "imported": stats}
+
+
+@router.get("/browser", response_model=BrowserSettingsOut)
+async def get_browser_config(db: AsyncSession = Depends(get_db)) -> BrowserSettingsOut:
+    return await browser_settings.get_browser_settings(db)
+
+
+@router.put("/browser", response_model=BrowserSettingsOut)
+async def update_browser_config(
+    body: BrowserSettingsUpdate,
+    db: AsyncSession = Depends(get_db),
+    scanner: ScanOrchestrator = Depends(get_scanner),
+) -> BrowserSettingsOut:
+    return await browser_settings.save_browser_settings(db, body, scanner_busy=scanner.is_busy)
+
+
+@router.post("/browser/test", response_model=BrowserTestResponse)
+async def test_browser_config(
+    db: AsyncSession = Depends(get_db),
+    scanner: ScanOrchestrator = Depends(get_scanner),
+) -> BrowserTestResponse:
+    return await browser_settings.test_browser_runtime(db, scanner_busy=scanner.is_busy)
 
 
 @router.get("/update/check", response_model=UpdateCheckResponse)

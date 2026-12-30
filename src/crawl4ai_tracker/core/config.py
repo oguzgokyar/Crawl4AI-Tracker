@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     vault_master_key: str = Field(default="", alias="VAULT_MASTER_KEY")
 
     browser_mode: str = Field(default="", alias="SEO_BROWSER_MODE")
+    browser_profile_dir: str = Field(default="", alias="SEO_BROWSER_PROFILE_DIR")
+    browser_cdp_url: str = Field(default="", alias="SEO_CDP_URL")
     shared_scripts_dir: str = Field(default="/opt/data/scripts", alias="SEO_SHARED_SCRIPTS_DIR")
     shared_browsers_dir: str = Field(default="/opt/data/browsers", alias="SEO_SHARED_BROWSERS_DIR")
     novnc_url: str = Field(default="", alias="SEO_NOVNC_URL")

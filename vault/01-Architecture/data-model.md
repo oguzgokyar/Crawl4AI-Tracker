@@ -43,6 +43,7 @@ Her bağlantıda otomatik uygulanır:
 | `vault_secrets`, `domain_integrations` | [[credential-vault]] | Fernet şifreli kimlikler ve domain eşleştirmeleri |
 | `google_api_keys` | [[credential-vault]] | Günlük kotalı Serper.dev Google SERP API havuzu |
 | `keyword_discoveries` | [[keywords]] | GSC/GA4/Ads/LLM aday kelime önbelleği |
+| `browser_runtime_config` | [[system]] | Kalıcı Playwright Chromium yolu, izole profil ve CDP tercihi |
 
 > [!warning] Değişmez Kural
 > `reports/<domain>/*.json` veya `.schedule.lock` gibi paralel dosya depolamaları geri getirilmez. Export'lar (CSV/MD) DB'den anlık üretilir. Eski veriler yalnızca `crawl4ai-tracker migrate-legacy` ile tek yönlü içe aktarılır.

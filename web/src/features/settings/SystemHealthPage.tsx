@@ -6,6 +6,7 @@ import type { SystemHealth } from '@/shared/api/types';
 import { StatCard } from '@/shared/components/Metrics';
 import { Badge, Button, Card, PageHeader, Skeleton } from '@/shared/ui/primitives';
 import { BackupCard } from './BackupCard';
+import { BrowserSettingsCard } from './BrowserSettingsCard';
 import { UpdateCard } from './UpdateCard';
 
 export default function SystemHealthPage() {
@@ -57,6 +58,8 @@ export default function SystemHealthPage() {
       </div>
 
       <UpdateCard />
+
+      <BrowserSettingsCard />
 
       <BackupCard />
 

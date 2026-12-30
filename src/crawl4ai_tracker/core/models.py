@@ -287,3 +287,14 @@ class AgentGatewayConfig(Base):
     serp_cache_ttl: Mapped[int] = mapped_column(Integer, default=14400, nullable=False)
     analytics_cache_ttl: Mapped[int] = mapped_column(Integer, default=1800, nullable=False)
     updated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class BrowserRuntimeConfig(Base):
+    __tablename__ = "browser_runtime_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    mode: Mapped[str] = mapped_column(String(32), default="auto", nullable=False)
+    browsers_path: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    profile_dir: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    cdp_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)

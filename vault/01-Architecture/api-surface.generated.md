@@ -140,6 +140,9 @@ last_verified: 2026-12-30
 |---|---|---|
 | `GET` | `/api/v1/system/backup/export` | Export Backup |
 | `POST` | `/api/v1/system/backup/import` | Import Backup |
+| `GET` | `/api/v1/system/browser` | Get Browser Config |
+| `PUT` | `/api/v1/system/browser` | Update Browser Config |
+| `POST` | `/api/v1/system/browser/test` | Test Browser Config |
 | `GET` | `/api/v1/system/health` | System Health |
 | `GET` | `/api/v1/system/meta` | System Meta |
 | `POST` | `/api/v1/system/migrate-legacy` | Run Legacy Migration |

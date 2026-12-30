@@ -37,6 +37,7 @@ from .modules.scanner.orchestrator import ScanOrchestrator
 from .modules.scanner.router import router as scanner_router
 from .modules.scheduler import service as scheduler_service
 from .modules.scheduler.router import router as scheduler_router
+from .modules.system import browser_settings as browser_settings_service
 from .modules.system.router import router as system_router
 from .modules.system.updater import UpdateManager
 from .modules.vault.router import router as vault_router
@@ -121,6 +122,7 @@ def create_app(
             await agent_settings_service.sync_runtime_from_db(
                 session, cfg=cfg, runtime=agent_runtime, limiter=agent_limiter
             )
+            await browser_settings_service.sync_browser_runtime_from_db(session)
 
         events = EventBus()
         scanner = ScanOrchestrator(db=db, events=events)

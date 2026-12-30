@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import importlib.metadata as md
-import os
-import platform
 import sys
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import __version__
+from ...adapters.browser.discovery import discover_playwright_installations
 from ...adapters.browser.runtime import MODE as BROWSER_MODE
-from ...adapters.browser.runtime import SEO as SEO_RUNTIME
-from ...adapters.browser.runtime import is_server_mode, required_chromium_dir
+from ...adapters.browser.runtime import (
+    get_active_browser_runtime,
+    is_server_mode,
+)
 from ...adapters.engines import list_registered_engines
 from ...core.config import DEVICE_PROFILES, LANGUAGES, LOCATIONS, SEARCH_TYPES, get_settings
 from .schemas import HealthCheckItem, SystemHealthResponse, SystemMetaResponse
@@ -34,15 +35,6 @@ def get_system_meta() -> SystemMetaResponse:
     )
 
 
-def _resolve_chromium_path() -> str:
-    base = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or {
-        "Windows": os.path.join(os.environ.get("LOCALAPPDATA", ""), "ms-playwright"),
-        "Darwin": os.path.expanduser("~/Library/Caches/ms-playwright"),
-    }.get(platform.system(), os.path.expanduser("~/.cache/ms-playwright"))
-    build = required_chromium_dir() or "chromium"
-    return os.path.join(base, build)
-
-
 async def get_system_health(session: AsyncSession, active_ws: int) -> SystemHealthResponse:
     settings = get_settings()
     checks: list[HealthCheckItem] = []
@@ -54,14 +46,47 @@ async def get_system_health(session: AsyncSession, active_ws: int) -> SystemHeal
         except md.PackageNotFoundError:
             checks.append(HealthCheckItem(name=f"Paket: {dist}", ok=False, detail="Kurulu değil"))
 
-    chromium_path = _resolve_chromium_path()
-    checks.append(
-        HealthCheckItem(
-            name="Playwright Chromium",
-            ok=os.path.exists(chromium_path),
-            detail=chromium_path if os.path.exists(chromium_path) else f"Bulunamadı ({chromium_path})",
+    active_browser = get_active_browser_runtime()
+    if active_browser.get("mode") == "cdp" and active_browser.get("cdp_url"):
+        checks.append(
+            HealthCheckItem(
+                name="Playwright Chromium",
+                ok=True,
+                detail=f"Harici CDP ({active_browser['cdp_url']})",
+            )
         )
-    )
+    else:
+        extra = [active_browser["browsers_path"]] if active_browser.get("browsers_path") else None
+        disc = discover_playwright_installations(extra_paths=extra)
+        rec = disc.get("recommended_path")
+        wanted = disc.get("required_revision", "chromium")
+        if rec:
+            matched = next((i for i in disc["installations"] if i["path"] == rec), None)
+            ro_tag = " [salt-okunur]" if matched and matched.get("read_only") else ""
+            checks.append(
+                HealthCheckItem(
+                    name="Playwright Chromium",
+                    ok=True,
+                    detail=f"{rec} ({wanted}){ro_tag}",
+                )
+            )
+        elif disc["installations"]:
+            found_revs = ", ".join(disc["installations"][0]["revisions"][:2])
+            checks.append(
+                HealthCheckItem(
+                    name="Playwright Chromium",
+                    ok=False,
+                    detail=f"Sürüm uyumsuz: {wanted} bekleniyor, bulunan: {found_revs}",
+                )
+            )
+        else:
+            checks.append(
+                HealthCheckItem(
+                    name="Playwright Chromium",
+                    ok=False,
+                    detail=f"Bulunamadı ({wanted} bekleniyor)",
+                )
+            )
 
     try:
         mode = (await session.execute(text("PRAGMA journal_mode;"))).scalar()
@@ -72,8 +97,8 @@ async def get_system_health(session: AsyncSession, active_ws: int) -> SystemHeal
     return SystemHealthResponse(
         healthy=all(c.ok for c in checks),
         python_version=sys.version.split()[0],
-        browser_mode=BROWSER_MODE,
-        profile_dir=str(SEO_RUNTIME.profile),
+        browser_mode=active_browser.get("mode") or BROWSER_MODE,
+        profile_dir=active_browser.get("profile_dir", ""),
         db_path=str(settings.resolved_db_path()),
         active_ws_clients=active_ws,
         checks=checks,
