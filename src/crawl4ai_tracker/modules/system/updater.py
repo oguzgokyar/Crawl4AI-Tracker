@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tarfile
 import time
+import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,48 @@ def _safe_extract_tar(archive_bytes: bytes, target_dir: Path) -> None:
                     status_code=400,
                 )
         tf.extractall(path=target_resolved, members=members, filter="data")
+
+
+def _extract_github_source_archive(
+    archive_bytes: bytes, target_dir: Path, existing_web_dist: Path
+) -> None:
+    """Extract src/crawl4ai_tracker & pyproject.toml from a GitHub branch tarball and reuse web/dist."""
+    target_resolved = target_dir.resolve()
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:gz") as tf:
+        for member in tf.getmembers():
+            if member.issym() or member.islnk() or not member.isfile():
+                continue
+            parts = Path(member.name).parts
+            if len(parts) < 2:
+                continue
+            rel = Path(*parts[1:])
+            rel_posix = rel.as_posix()
+            if not (
+                rel_posix.startswith("src/crawl4ai_tracker/")
+                or rel_posix == "pyproject.toml"
+            ):
+                continue
+            if "__pycache__" in rel.parts or rel.suffix in (".pyc", ".pyo"):
+                continue
+            dest = (target_resolved / rel).resolve()
+            if dest != target_resolved and target_resolved not in dest.parents:
+                raise AppError(
+                    "Güvenlik: kaynak arşivinde geçersiz dosya yolu.", status_code=400
+                )
+            src_f = tf.extractfile(member)
+            if src_f is None:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(src_f.read())
+
+    if existing_web_dist.is_dir():
+        dest_web = target_resolved / "web" / "dist"
+        if dest_web.exists():
+            shutil.rmtree(dest_web, ignore_errors=True)
+        dest_web.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(existing_web_dist, dest_web)
 
 
 class UpdateManager:
@@ -172,6 +215,92 @@ class UpdateManager:
                 )
             return dl.content
 
+    async def _fetch_branch_fallback_manifest(self) -> dict[str, Any]:
+        """Fallback directly to GitHub commits API when prebuilt release bundle is not yet published."""
+        repo = self.settings.github_repo.strip()
+        branch = self.settings.github_branch.strip() or "main"
+        commits_url = f"https://api.github.com/repos/{repo}/commits?sha={branch}&per_page=10"
+
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+            resp = await client.get(commits_url, headers=self._auth_headers())
+            if resp.status_code != 200:
+                raise AppError(
+                    f"GitHub commit bilgisi alınamadı (HTTP {resp.status_code}).",
+                    status_code=502,
+                )
+            items = resp.json()
+            if not isinstance(items, list) or not items:
+                raise AppError("GitHub dalında commit bulunamadı.", status_code=502)
+
+            head = items[0]
+            full_sha = str(head.get("sha") or "").strip()
+            commit_meta = head.get("commit") or {}
+            committer = commit_meta.get("committer") or commit_meta.get("author") or {}
+            built_at = str(committer.get("date") or _now_iso())
+
+            commits: list[dict[str, str]] = []
+            for entry in items[:10]:
+                sha_str = str(entry.get("sha") or "")[:7]
+                c_obj = entry.get("commit") or {}
+                msg = str(c_obj.get("message") or "").splitlines()[0]
+                dt = str(
+                    (c_obj.get("committer") or c_obj.get("author") or {}).get("date") or ""
+                )
+                if sha_str:
+                    commits.append({"sha": sha_str, "message": msg, "date": dt})
+
+            version = __version__
+            deps_hash = ""
+            raw_pyproject_url = (
+                f"https://raw.githubusercontent.com/{repo}/{full_sha}/pyproject.toml"
+            )
+            py_resp = await client.get(
+                raw_pyproject_url, headers=self._auth_headers(accept="*/*")
+            )
+            if py_resp.status_code == 200:
+                try:
+                    parsed = tomllib.loads(py_resp.text)
+                    version = str(parsed.get("project", {}).get("version", __version__))
+                    deps = sorted(
+                        str(d).strip()
+                        for d in parsed.get("project", {}).get("dependencies", [])
+                        if str(d).strip()
+                    )
+                    deps_hash = hashlib.sha256("\n".join(deps).encode("utf-8")).hexdigest()[:16]
+                except Exception:
+                    pass
+
+        return {
+            "version": version,
+            "sha": full_sha,
+            "short_sha": full_sha[:7],
+            "branch": branch,
+            "built_at": built_at,
+            "deps_hash": deps_hash,
+            "delivery_mode": "source_archive",
+            "bundle_name": "",
+            "bundle_sha256": "",
+            "bundle_size": 0,
+            "commits": commits,
+        }
+
+    async def _fetch_source_archive_bytes(self, sha: str) -> bytes:
+        repo = self.settings.github_repo.strip()
+        token = self.settings.github_token.strip()
+        url = (
+            f"https://api.github.com/repos/{repo}/tarball/{sha}"
+            if token
+            else f"https://github.com/{repo}/archive/{sha}.tar.gz"
+        )
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+            resp = await client.get(url, headers=self._auth_headers(accept="*/*"))
+            if resp.status_code != 200:
+                raise AppError(
+                    f"GitHub kaynak arşivi indirilemedi (HTTP {resp.status_code}).",
+                    status_code=502,
+                )
+            return resp.content
+
     async def _get_remote_manifest(self, *, force: bool = False) -> dict[str, Any]:
         now = time.monotonic()
         if (
@@ -181,15 +310,22 @@ class UpdateManager:
         ):
             return self._cache_manifest
 
-        raw = await self._fetch_asset_bytes("manifest.json")
+        parsed: dict[str, Any] | None = None
         try:
+            raw = await self._fetch_asset_bytes("manifest.json")
             import json
 
-            parsed = json.loads(raw.decode("utf-8"))
-        except Exception as exc:
-            raise AppError(f"manifest.json ayrıştırılamadı: {exc}", status_code=502) from exc
-        if not isinstance(parsed, dict) or not parsed.get("sha"):
-            raise AppError("manifest.json geçersiz biçimde.", status_code=502)
+            loaded = json.loads(raw.decode("utf-8"))
+            if isinstance(loaded, dict) and loaded.get("sha"):
+                loaded.setdefault("delivery_mode", "release_bundle")
+                parsed = loaded
+        except AppError as exc:
+            if exc.status_code != 404:
+                raise
+            parsed = None
+
+        if parsed is None:
+            parsed = await self._fetch_branch_fallback_manifest()
 
         self._cache_manifest = parsed
         self._cache_ts = now
@@ -252,6 +388,7 @@ class UpdateManager:
             latest_short_sha=remote_short,
             latest_built_at=str(manifest.get("built_at") or ""),
             bundle_size=int(manifest.get("bundle_size") or 0),
+            delivery_mode=str(manifest.get("delivery_mode") or "release_bundle"),
             deps_changed=deps_changed,
             commits=commits[:10],
             checked_at=_now_iso(),
@@ -339,42 +476,66 @@ class UpdateManager:
                         "tek seferlik konteyner/ortam güncellemesi (Coolify Redeploy veya uv sync) gerekir."
                     )
 
-                bundle_name = str(manifest.get("bundle_name") or "crawl4ai-tracker-bundle.tar.gz")
-                expected_sha256 = str(manifest.get("bundle_sha256") or "").strip().lower()
-                if not expected_sha256:
-                    raise AppError("manifest.json içinde bundle_sha256 eksik.", status_code=502)
-
-                await self._set_status(
-                    state="downloading",
-                    step=f"Paket indiriliyor ({remote_short})...",
-                    target_sha=remote_short,
-                    log=f"{bundle_name} indiriliyor...",
-                )
-                archive_bytes = await self._fetch_asset_bytes(bundle_name)
-
-                await self._set_status(
-                    state="verifying",
-                    step="SHA256 bütünlüğü doğrulanıyor...",
-                    log=f"{len(archive_bytes) // 1024} KB indirildi, SHA256 kontrol ediliyor.",
-                )
-                actual_sha256 = hashlib.sha256(archive_bytes).hexdigest().lower()
-                if actual_sha256 != expected_sha256:
-                    raise AppError(
-                        "İndirilen güncelleme paketinin SHA256 imzası uyuşmuyor.",
-                        status_code=502,
-                    )
-
-                await self._set_status(
-                    state="extracting",
-                    step="Yeni sürüm atomik olarak açılıyor...",
-                    log=f"releases/{remote_short} dizinine açılıyor.",
-                )
+                delivery_mode = str(manifest.get("delivery_mode") or "release_bundle")
                 releases_dir = self.updates_dir / "releases"
                 staging_dir = releases_dir / f".tmp-{remote_sha}"
                 final_dir = releases_dir / remote_sha
                 if staging_dir.exists():
                     shutil.rmtree(staging_dir, ignore_errors=True)
-                await asyncio.to_thread(_safe_extract_tar, archive_bytes, staging_dir)
+
+                if delivery_mode == "source_archive":
+                    await self._set_status(
+                        state="downloading",
+                        step=f"GitHub kaynak paketi indiriliyor ({remote_short})...",
+                        target_sha=remote_short,
+                        log=f"Release paketi henüz hazır değil; GitHub {remote_short} arşivi indiriliyor.",
+                    )
+                    archive_bytes = await self._fetch_source_archive_bytes(remote_sha)
+                    await self._set_status(
+                        state="extracting",
+                        step="Yeni sürüm atomik olarak açılıyor...",
+                        log=f"{len(archive_bytes) // 1024} KB indirildi, releases/{remote_short} hazırlanıyor.",
+                    )
+                    await asyncio.to_thread(
+                        _extract_github_source_archive,
+                        archive_bytes,
+                        staging_dir,
+                        self.settings.web_dist_dir,
+                    )
+                else:
+                    bundle_name = str(
+                        manifest.get("bundle_name") or "crawl4ai-tracker-bundle.tar.gz"
+                    )
+                    expected_sha256 = str(manifest.get("bundle_sha256") or "").strip().lower()
+                    if not expected_sha256:
+                        raise AppError("manifest.json içinde bundle_sha256 eksik.", status_code=502)
+
+                    await self._set_status(
+                        state="downloading",
+                        step=f"Paket indiriliyor ({remote_short})...",
+                        target_sha=remote_short,
+                        log=f"{bundle_name} indiriliyor...",
+                    )
+                    archive_bytes = await self._fetch_asset_bytes(bundle_name)
+
+                    await self._set_status(
+                        state="verifying",
+                        step="SHA256 bütünlüğü doğrulanıyor...",
+                        log=f"{len(archive_bytes) // 1024} KB indirildi, SHA256 kontrol ediliyor.",
+                    )
+                    actual_sha256 = hashlib.sha256(archive_bytes).hexdigest().lower()
+                    if actual_sha256 != expected_sha256:
+                        raise AppError(
+                            "İndirilen güncelleme paketinin SHA256 imzası uyuşmuyor.",
+                            status_code=502,
+                        )
+
+                    await self._set_status(
+                        state="extracting",
+                        step="Yeni sürüm atomik olarak açılıyor...",
+                        log=f"releases/{remote_short} dizinine açılıyor.",
+                    )
+                    await asyncio.to_thread(_safe_extract_tar, archive_bytes, staging_dir)
 
                 if not is_valid_release_dir(staging_dir):
                     shutil.rmtree(staging_dir, ignore_errors=True)

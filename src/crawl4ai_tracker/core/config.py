@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     github_repo: str = Field(
         default="oguzgokyar/Crawl4AI-Tracker", alias="SEO_GITHUB_REPO"
     )
+    github_branch: str = Field(default="main", alias="SEO_GITHUB_BRANCH")
     github_release_tag: str = Field(default="latest", alias="SEO_GITHUB_RELEASE_TAG")
     github_token: str = Field(default="", alias="GITHUB_TOKEN")
     build_sha: str = Field(default="", alias="SEO_BUILD_SHA")

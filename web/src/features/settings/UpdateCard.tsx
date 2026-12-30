@@ -130,6 +130,9 @@ export function UpdateCard() {
                 {info.supervised ? 'Konteynersiz Hızlı Yenileme' : 'Manuel Yenileme'}
               </Badge>
             ) : null}
+            {info?.delivery_mode === 'source_archive' ? (
+              <Badge tone="sky">Doğrudan GitHub Modu</Badge>
+            ) : null}
           </div>
           <p className="text-[11px] text-fg-muted">
             GitHub üzerinde derlenmiş hafif paketi (~600 KB) indirir; sunucuda build CPU tüketmez ve
@@ -188,8 +191,12 @@ export function UpdateCard() {
             </div>
           </div>
           <div className="rounded-lg border border-border-subtle bg-bg-canvas px-3 py-2">
-            <div className="text-[10px] text-fg-muted">Paket Boyutu</div>
-            <div className="font-mono font-semibold mt-0.5">{formatKb(info.bundle_size)}</div>
+            <div className="text-[10px] text-fg-muted">Paket / Kanal</div>
+            <div className="font-mono font-semibold mt-0.5">
+              {info.delivery_mode === 'source_archive'
+                ? 'GitHub Arşivi'
+                : formatKb(info.bundle_size)}
+            </div>
           </div>
           <div className="rounded-lg border border-border-subtle bg-bg-canvas px-3 py-2">
             <div className="text-[10px] text-fg-muted">Çalışma Kaynağı</div>

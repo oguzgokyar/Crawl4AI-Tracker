@@ -3479,6 +3479,11 @@ export interface components {
              */
             bundle_size: number;
             /**
+             * Delivery Mode
+             * @default release_bundle
+             */
+            delivery_mode: string;
+            /**
              * Deps Changed
              * @default false
              */

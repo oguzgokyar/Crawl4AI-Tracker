@@ -56,6 +56,7 @@ class UpdateCheckResponse(BaseModel):
     latest_short_sha: str | None = None
     latest_built_at: str | None = None
     bundle_size: int = 0
+    delivery_mode: str = "release_bundle"
     deps_changed: bool = False
     commits: list[UpdateCommitItem] = Field(default_factory=list)
     checked_at: str

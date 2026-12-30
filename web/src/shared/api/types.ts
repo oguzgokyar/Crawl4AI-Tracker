@@ -419,6 +419,7 @@ export interface UpdateCheck {
   latest_short_sha: string | null;
   latest_built_at: string | null;
   bundle_size: number;
+  delivery_mode?: string;
   deps_changed: boolean;
   commits: UpdateCommitItem[];
   checked_at: string;

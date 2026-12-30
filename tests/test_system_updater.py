@@ -173,3 +173,75 @@ async def test_update_guardrails_busy_scanner_deps_change_and_bad_sha(update_env
     u_dir = tmp_path / "data" / "updates"
     write_active_state(u_dir, {"current": None, "previous": None})
     assert read_active_state(u_dir)["current"] is None
+
+
+async def test_update_falls_back_to_github_source_archive_when_release_missing(
+    update_env, monkeypatch
+) -> None:
+    from crawl4ai_tracker.core.exceptions import AppError
+
+    client, app, tmp_path = update_env
+    new_sha = "4444444444444444444444444444444444444444"
+
+    # Prepare an existing web/dist dir for the fallback to copy
+    existing_web = tmp_path / "existing_web_dist"
+    existing_web.mkdir(parents=True)
+    (existing_web / "index.html").write_text("<html>existing-ui</html>", encoding="utf-8")
+    app.state.updater.settings.web_dist_dir = existing_web
+
+    # Build a GitHub-style repo archive (top-level folder Crawl4AI-Tracker-<sha>/)
+    buf = io.BytesIO()
+    prefix = f"Crawl4AI-Tracker-{new_sha}"
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for name, data in (
+            (f"{prefix}/src/crawl4ai_tracker/__init__.py", b'__version__ = "2.3.0"\n'),
+            (f"{prefix}/pyproject.toml", b'[project]\nname = "crawl4ai-tracker"\nversion = "2.3.0"\n'),
+        ):
+            info = tarfile.TarInfo(name=name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    source_tar_bytes = buf.getvalue()
+
+    async def fake_404_asset(self: UpdateManager, asset_name: str) -> bytes:
+        raise AppError(f"missing {asset_name}", status_code=404)
+
+    async def fake_branch_manifest(self: UpdateManager) -> dict[str, object]:
+        return {
+            "version": "2.3.0",
+            "sha": new_sha,
+            "short_sha": new_sha[:7],
+            "branch": "main",
+            "built_at": "2026-12-31T01:00:00Z",
+            "deps_hash": compute_deps_hash(),
+            "delivery_mode": "source_archive",
+            "bundle_name": "",
+            "bundle_sha256": "",
+            "bundle_size": 0,
+            "commits": [{"sha": "4444444", "message": "feat: fallback works", "date": "2026-12-31T01:00:00Z"}],
+        }
+
+    async def fake_source_tar(self: UpdateManager, sha: str) -> bytes:
+        assert sha == new_sha
+        return source_tar_bytes
+
+    monkeypatch.setattr(UpdateManager, "_fetch_asset_bytes", fake_404_asset)
+    monkeypatch.setattr(UpdateManager, "_fetch_branch_fallback_manifest", fake_branch_manifest)
+    monkeypatch.setattr(UpdateManager, "_fetch_source_archive_bytes", fake_source_tar)
+    monkeypatch.delenv("SEO_SUPERVISED", raising=False)
+
+    chk = (await client.get("/api/v1/system/update/check?force=true")).json()
+    assert chk["error"] is None
+    assert chk["update_available"] is True
+    assert chk["delivery_mode"] == "source_archive"
+    assert chk["latest_short_sha"] == "4444444"
+
+    applied = await client.post("/api/v1/system/update/apply")
+    assert applied.status_code == 200
+    assert applied.json()["state"] == "completed"
+
+    updates_dir = tmp_path / "data" / "updates"
+    resolved_sha, resolved_dir, _ = resolve_active_release(updates_dir)
+    assert resolved_sha == new_sha
+    assert resolved_dir is not None
+    assert (resolved_dir / "src" / "crawl4ai_tracker" / "__init__.py").is_file()
+    assert (resolved_dir / "web" / "dist" / "index.html").read_text(encoding="utf-8") == "<html>existing-ui</html>"
