@@ -1,0 +1,128 @@
+name: Release Prebuilt Bundle
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-bundle-main
+  cancel-in-progress: true
+
+jobs:
+  build-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 15
+
+      - name: Setup Node.js & pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@12 --activate
+
+      - name: Build frontend SPA (web/dist)
+        run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web run build
+
+      - name: Package lightweight runtime bundle & manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          import tarfile
+          import tomllib
+          from datetime import UTC, datetime
+          from pathlib import Path
+
+          root = Path(".")
+          out_dir = Path("dist_bundle")
+          out_dir.mkdir(exist_ok=True)
+
+          pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+          version = str(pyproject.get("project", {}).get("version", "2.0.0"))
+          deps = sorted(str(d).strip() for d in pyproject.get("project", {}).get("dependencies", []) if str(d).strip())
+          deps_hash = hashlib.sha256("\n".join(deps).encode("utf-8")).hexdigest()[:16]
+
+          full_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          short_sha = full_sha[:7]
+          built_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          log_raw = subprocess.check_output(
+              ["git", "log", "-n", "10", "--format=%h%x1f%s%x1f%cI"],
+              text=True,
+          )
+          commits = []
+          for line in log_raw.splitlines():
+              parts = line.split("\x1f")
+              if len(parts) == 3:
+                  commits.append({"sha": parts[0], "message": parts[1], "date": parts[2]})
+
+          bundle_name = "crawl4ai-tracker-bundle.tar.gz"
+          bundle_path = out_dir / bundle_name
+
+          def _filter(ti: tarfile.TarInfo) -> tarfile.TarInfo | None:
+              if "__pycache__" in ti.name or ti.name.endswith((".pyc", ".pyo")):
+                  return None
+              return ti
+
+          with tarfile.open(bundle_path, "w:gz") as tf:
+              tf.add(root / "src" / "crawl4ai_tracker", arcname="src/crawl4ai_tracker", filter=_filter)
+              tf.add(root / "web" / "dist", arcname="web/dist")
+              tf.add(root / "pyproject.toml", arcname="pyproject.toml")
+
+          bundle_bytes = bundle_path.read_bytes()
+          bundle_sha256 = hashlib.sha256(bundle_bytes).hexdigest()
+
+          manifest = {
+              "version": version,
+              "sha": full_sha,
+              "short_sha": short_sha,
+              "branch": "main",
+              "built_at": built_at,
+              "deps_hash": deps_hash,
+              "bundle_name": bundle_name,
+              "bundle_sha256": bundle_sha256,
+              "bundle_size": len(bundle_bytes),
+              "commits": commits,
+          }
+          (out_dir / "manifest.json").write_text(
+              json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+              encoding="utf-8",
+          )
+          print(f"Packaged {bundle_name}: {len(bundle_bytes)} bytes, sha={short_sha}, deps={deps_hash}")
+          PY
+
+      - name: Publish rolling latest GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES="Automatic prebuilt self-update bundle for commit \`${SHORT_SHA}\`."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest \
+              --target main \
+              --title "Latest (${SHORT_SHA})" \
+              --notes "${NOTES}"
+            gh release upload latest \
+              dist_bundle/manifest.json \
+              dist_bundle/crawl4ai-tracker-bundle.tar.gz \
+              --clobber
+          else
+            gh release create latest \
+              dist_bundle/manifest.json \
+              dist_bundle/crawl4ai-tracker-bundle.tar.gz \
+              --target main \
+              --title "Latest (${SHORT_SHA})" \
+              --notes "${NOTES}"
+          fi

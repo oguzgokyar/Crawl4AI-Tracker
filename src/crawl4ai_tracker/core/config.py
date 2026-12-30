@@ -30,6 +30,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     app_name: str = "Crawl4AI Tracker"
@@ -59,6 +60,14 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_allowed_users: str = Field(default="", alias="TELEGRAM_ALLOWED_USERS")
+
+    github_repo: str = Field(
+        default="oguzgokyar/Crawl4AI-Tracker", alias="SEO_GITHUB_REPO"
+    )
+    github_release_tag: str = Field(default="latest", alias="SEO_GITHUB_RELEASE_TAG")
+    github_token: str = Field(default="", alias="GITHUB_TOKEN")
+    build_sha: str = Field(default="", alias="SEO_BUILD_SHA")
+    build_time: str = Field(default="", alias="SEO_BUILD_TIME")
 
     web_dist_dir: Path = Field(
         default_factory=_resolve_default_web_dist,

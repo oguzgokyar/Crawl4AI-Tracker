@@ -1,11 +1,11 @@
-"""Lokal / Vitrin uyumlu FastAPI + SPA başlatıcı."""
+"""Lokal / Vitrin uyumlu gözetimli (supervised) FastAPI + SPA başlatıcı."""
 
 from __future__ import annotations
 
 import os
 import sys
 
-import uvicorn
+from crawl4ai_tracker.core.supervisor import run_supervised_server
 
 
 def _ensure_utf8_io() -> None:
@@ -21,13 +21,7 @@ def main() -> None:
     _ensure_utf8_io()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8080"))
     host = os.environ.get("SEO_HOST", "127.0.0.1")
-    print(f"Crawl4AI Tracker v2 başlatılıyor: http://{host}:{port}", flush=True)
-    uvicorn.run(
-        "crawl4ai_tracker.main:app",
-        host=host,
-        port=port,
-        log_level="info",
-    )
+    raise SystemExit(run_supervised_server(host=host, port=port))
 
 
 if __name__ == "__main__":

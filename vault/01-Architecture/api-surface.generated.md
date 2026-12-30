@@ -109,6 +109,10 @@ last_verified: 2026-12-30
 | `GET` | `/api/v1/system/health` | System Health |
 | `GET` | `/api/v1/system/meta` | System Meta |
 | `POST` | `/api/v1/system/migrate-legacy` | Run Legacy Migration |
+| `POST` | `/api/v1/system/update/apply` | Apply Update |
+| `GET` | `/api/v1/system/update/check` | Check Update |
+| `POST` | `/api/v1/system/update/rollback` | Rollback Update |
+| `GET` | `/api/v1/system/update/status` | Update Status |
 
 ## `vault`
 

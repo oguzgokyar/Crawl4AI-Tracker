@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/shared/api/client';
-import type { ProjectSummary, ScanStatus } from '@/shared/api/types';
+import type { ProjectSummary, ScanStatus, UpdateCheck } from '@/shared/api/types';
 import { cn } from '@/shared/lib/cn';
 import { useLiveScanStore } from '@/shared/stores/liveScan';
 import { useWorkspaceStore } from '@/shared/stores/workspace';
@@ -66,6 +66,13 @@ export function AdminShell() {
   const { data: projects = [] } = useQuery({
     queryKey: ['projects'],
     queryFn: () => apiFetch<ProjectSummary[]>('/projects'),
+  });
+
+  const { data: updateInfo } = useQuery({
+    queryKey: ['system-update-check'],
+    queryFn: () => apiFetch<UpdateCheck>('/system/update/check'),
+    staleTime: 600_000,
+    retry: false,
   });
 
   const activeDomain = paramDomain || lastDomain || projects[0]?.domain || null;
@@ -264,8 +271,20 @@ export function AdminShell() {
           <Button variant="ghost" size="icon" onClick={toggleSidebar} title="Menüyü genişlet">
             <PanelLeftOpen className="h-3.5 w-3.5" />
           </Button>
+        ) : updateInfo?.update_available ? (
+          <Link
+            to={routes.settingsSystem()}
+            className="rounded-md border border-amber-500/35 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 hover:bg-amber-500/20 transition-colors"
+            title={`Yeni sürüm mevcut: ${updateInfo.latest_short_sha ?? ''}`}
+          >
+            Güncelle
+          </Link>
         ) : (
-          <span className="font-mono text-[10px]">v2.0</span>
+          <span className="font-mono text-[10px]">
+            {updateInfo?.current_short_sha && updateInfo.current_short_sha !== 'unknown'
+              ? updateInfo.current_short_sha
+              : 'v2.0'}
+          </span>
         )}
       </div>
     </div>

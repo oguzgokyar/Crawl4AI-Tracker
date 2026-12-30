@@ -39,6 +39,7 @@ last_verified: 2026-12-27
 - [[ADR-002-dedicated-url-routes]]
 - [[ADR-003-pure-seo-scope-no-auth]]
 - [[ADR-004-contract-first-openapi]]
+- [[ADR-005-self-update-overlay]]
 
 ## 4. Uygulama Reçeteleri (`04-Playbooks/`)
 - [[add-search-engine|Yeni Arama Motoru Ekleme]]

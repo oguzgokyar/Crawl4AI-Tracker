@@ -397,3 +397,39 @@ export interface SystemHealth {
   active_ws_clients: number;
   checks: Array<{ name: string; ok: boolean; detail: string }>;
 }
+
+export interface UpdateCommitItem {
+  sha: string;
+  message: string;
+  date: string;
+}
+
+export interface UpdateCheck {
+  repo: string;
+  release_tag: string;
+  current_version: string;
+  current_sha: string;
+  current_short_sha: string;
+  runtime_source: string;
+  supervised: boolean;
+  can_rollback: boolean;
+  update_available: boolean;
+  latest_version: string | null;
+  latest_sha: string | null;
+  latest_short_sha: string | null;
+  latest_built_at: string | null;
+  bundle_size: number;
+  deps_changed: boolean;
+  commits: UpdateCommitItem[];
+  checked_at: string;
+  error: string | null;
+}
+
+export interface UpdateStatus {
+  state: string;
+  is_updating: boolean;
+  step: string;
+  target_sha: string | null;
+  error: string | null;
+  logs: string[];
+}

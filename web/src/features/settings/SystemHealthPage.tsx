@@ -5,6 +5,7 @@ import { apiFetch } from '@/shared/api/client';
 import type { SystemHealth } from '@/shared/api/types';
 import { StatCard } from '@/shared/components/Metrics';
 import { Badge, Button, Card, PageHeader, Skeleton } from '@/shared/ui/primitives';
+import { UpdateCard } from './UpdateCard';
 
 export default function SystemHealthPage() {
   const qc = useQueryClient();
@@ -53,6 +54,8 @@ export default function SystemHealthPage() {
         <StatCard label="Tarayıcı Modu" value={data.browser_mode} />
         <StatCard label="Aktif WebSocket" value={data.active_ws_clients} />
       </div>
+
+      <UpdateCard />
 
       <Card className="p-4 space-y-2">
         <h2 className="text-xs font-semibold mb-2">Bileşen Kontrolleri</h2>

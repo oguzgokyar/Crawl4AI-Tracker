@@ -14,6 +14,7 @@ from rich.table import Table
 from .core.config import get_settings
 from .core.database import DatabaseManager
 from .core.migrate_legacy import migrate_legacy_reports
+from .core.supervisor import run_supervised_server
 from .main import create_app
 from .modules.system.service import get_system_health
 
@@ -37,6 +38,15 @@ def serve(
         proxy_headers=True,
         forwarded_allow_ips="*",
     )
+
+
+@app.command()
+def supervise(
+    host: str = typer.Option("0.0.0.0", help="Bind host"),
+    port: int = typer.Option(8080, help="Bind port"),
+) -> None:
+    """Start supervised FastAPI + SPA server with container-less hot-restart self-updates."""
+    raise typer.Exit(code=run_supervised_server(host=host, port=port))
 
 
 @app.command()

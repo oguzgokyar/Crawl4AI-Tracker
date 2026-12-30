@@ -28,6 +28,7 @@ from .modules.scanner.router import router as scanner_router
 from .modules.scheduler import service as scheduler_service
 from .modules.scheduler.router import router as scheduler_router
 from .modules.system.router import router as system_router
+from .modules.system.updater import UpdateManager
 from .modules.vault.router import router as vault_router
 
 
@@ -91,9 +92,11 @@ def create_app(
 
         events = EventBus()
         scanner = ScanOrchestrator(db=db, events=events)
+        updater = UpdateManager(db=db, events=events, settings=cfg)
         app.state.db = db
         app.state.events = events
         app.state.scanner = scanner
+        app.state.updater = updater
 
         sched_task: asyncio.Task[None] | None = None
         if run_scheduler:

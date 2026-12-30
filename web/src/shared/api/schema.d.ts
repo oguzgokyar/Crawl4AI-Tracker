@@ -55,6 +55,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Update */
+        get: operations["check_update_api_v1_system_update_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/update/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Update Status */
+        get: operations["update_status_api_v1_system_update_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/update/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Update */
+        post: operations["apply_update_api_v1_system_update_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/update/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rollback Update */
+        post: operations["rollback_update_api_v1_system_update_rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects": {
         parameters: {
             query?: never;
@@ -2357,6 +2425,102 @@ export interface components {
             /** Top10 Count */
             top10_count: number;
         };
+        /** UpdateCheckResponse */
+        UpdateCheckResponse: {
+            /** Repo */
+            repo: string;
+            /** Release Tag */
+            release_tag: string;
+            /** Current Version */
+            current_version: string;
+            /**
+             * Current Sha
+             * @default
+             */
+            current_sha: string;
+            /**
+             * Current Short Sha
+             * @default unknown
+             */
+            current_short_sha: string;
+            /**
+             * Runtime Source
+             * @default base
+             */
+            runtime_source: string;
+            /**
+             * Supervised
+             * @default false
+             */
+            supervised: boolean;
+            /**
+             * Can Rollback
+             * @default false
+             */
+            can_rollback: boolean;
+            /**
+             * Update Available
+             * @default false
+             */
+            update_available: boolean;
+            /** Latest Version */
+            latest_version?: string | null;
+            /** Latest Sha */
+            latest_sha?: string | null;
+            /** Latest Short Sha */
+            latest_short_sha?: string | null;
+            /** Latest Built At */
+            latest_built_at?: string | null;
+            /**
+             * Bundle Size
+             * @default 0
+             */
+            bundle_size: number;
+            /**
+             * Deps Changed
+             * @default false
+             */
+            deps_changed: boolean;
+            /** Commits */
+            commits?: components["schemas"]["UpdateCommitItem"][];
+            /** Checked At */
+            checked_at: string;
+            /** Error */
+            error?: string | null;
+        };
+        /** UpdateCommitItem */
+        UpdateCommitItem: {
+            /** Sha */
+            sha: string;
+            /** Message */
+            message: string;
+            /** Date */
+            date: string;
+        };
+        /** UpdateStatusResponse */
+        UpdateStatusResponse: {
+            /**
+             * State
+             * @default idle
+             */
+            state: string;
+            /**
+             * Is Updating
+             * @default false
+             */
+            is_updating: boolean;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+            /** Target Sha */
+            target_sha?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Logs */
+            logs?: string[];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2497,6 +2661,97 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    check_update_api_v1_system_update_check_get: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_status_api_v1_system_update_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+        };
+    };
+    apply_update_api_v1_system_update_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
+                };
+            };
+        };
+    };
+    rollback_update_api_v1_system_update_rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStatusResponse"];
                 };
             };
         };

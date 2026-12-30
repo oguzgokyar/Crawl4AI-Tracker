@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from ..core.database import DatabaseManager
     from ..core.events import EventBus
     from .scanner.orchestrator import ScanOrchestrator
+    from .system.updater import UpdateManager
 
 
 def get_db_manager(request: Request) -> DatabaseManager:
@@ -30,3 +31,7 @@ def get_event_bus(request: Request) -> EventBus:
 
 def get_scanner(request: Request) -> ScanOrchestrator:
     return request.app.state.scanner
+
+
+def get_updater(request: Request) -> UpdateManager:
+    return request.app.state.updater
