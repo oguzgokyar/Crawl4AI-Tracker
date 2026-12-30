@@ -27,6 +27,7 @@ def _make_app(tmp_path: Path, **settings_kwargs: Any):
     db_file = tmp_path / "agent_test.db"
     cfg = Settings(
         db_path=db_file,
+        legacy_reports_dir=tmp_path / "no_legacy_reports",
         enable_scheduler=False,
         **settings_kwargs,
     )
@@ -442,3 +443,177 @@ async def test_mcp_streamable_http_protocol_and_tools(tmp_path: Path) -> None:
         assert r_list.status_code == 200
         assert r_list.json()["result"]["isError"] is False
         assert "mcpbrand.com" in r_list.text
+
+
+async def test_agent_settings_ui_toggle_rotate_and_self_test(tmp_path: Path) -> None:
+    app = _make_app(tmp_path)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:8080") as client,
+    ):
+        # 1. Fetch settings view with forwarded VPS host
+        r_view = await client.get(
+            "/api/v1/settings/agent-api",
+            headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "seo.mydomain.com"},
+        )
+        assert r_view.status_code == 200
+        view = r_view.json()
+        assert view["enabled"] is True
+        assert view["tools_count"] == 16
+        assert view["mcp_url"] == "https://seo.mydomain.com/mcp"
+
+        # 2. Rotate write key -> immediately activates auth without restart
+        r_rot = await client.post("/api/v1/settings/agent-api/keys/rotate", json={"scope": "write"})
+        assert r_rot.status_code == 200
+        plain_key = r_rot.json()["api_key"]
+        assert plain_key.startswith("c4t_rw_")
+
+        assert (await client.get("/api/v1/agent/projects")).status_code == 401
+        assert (
+            await client.get(
+                "/api/v1/agent/projects", headers={"Authorization": f"Bearer {plain_key}"}
+            )
+        ).status_code == 200
+
+        # 3. Disable gateway via UI settings -> 503 on REST and MCP
+        r_off = await client.put(
+            "/api/v1/settings/agent-api",
+            json={
+                "enabled": False,
+                "rate_limit_rpm": 50,
+                "expensive_rpm": 10,
+                "serp_cache_ttl": 3600,
+                "analytics_cache_ttl": 900,
+            },
+        )
+        assert r_off.status_code == 200
+        assert r_off.json()["enabled"] is False
+        assert (
+            await client.get(
+                "/api/v1/agent/projects", headers={"Authorization": f"Bearer {plain_key}"}
+            )
+        ).status_code == 503
+        assert (
+            await client.post(
+                "/mcp",
+                headers={
+                    "Authorization": f"Bearer {plain_key}",
+                    "Accept": "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                },
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+            )
+        ).status_code == 503
+
+        # 4. Re-enable + self-test + cache clear + revoke key
+        r_on = await client.put(
+            "/api/v1/settings/agent-api",
+            json={
+                "enabled": True,
+                "rate_limit_rpm": 60,
+                "expensive_rpm": 15,
+                "serp_cache_ttl": 14400,
+                "analytics_cache_ttl": 1800,
+            },
+        )
+        assert r_on.status_code == 200
+        r_test = await client.post("/api/v1/settings/agent-api/test")
+        assert r_test.status_code == 200
+        assert r_test.json()["success"] is True
+        assert r_test.json()["mcp_tools_loaded"] == 16
+
+        r_clear = await client.post("/api/v1/settings/agent-api/cache/clear")
+        assert r_clear.status_code == 200
+        assert r_clear.json()["success"] is True
+
+        r_rev = await client.delete("/api/v1/settings/agent-api/keys/write")
+        assert r_rev.status_code == 200
+        assert r_rev.json()["settings"]["db_write_key_set"] is False
+
+
+async def test_system_backup_export_and_import_with_reencryption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1. Source instance with key A, project, Vault secret, and rotated MCP key
+    monkeypatch.setenv("VAULT_MASTER_KEY", "source-master-key-alpha")
+    app_src = _make_app(tmp_path / "src_node")
+    async with (
+        app_src.router.lifespan_context(app_src),
+        AsyncClient(transport=ASGITransport(app=app_src), base_url="http://127.0.0.1:8080") as src_client,
+    ):
+        assert (
+            await src_client.post(
+                "/api/v1/projects",
+                json={"domain": "migrated.com", "keywords": ["seo backup", "rank"]},
+            )
+        ).status_code == 201
+        r_sec = await src_client.post(
+            "/api/v1/vault/secrets",
+            json={
+                "name": "GSC OAuth",
+                "provider": "google_oauth",
+                "payload": {
+                    "client_id": "cid-migrated",
+                    "client_secret": "sec-migrated-ok",
+                    "refresh_token": "ref-migrated-ok",
+                },
+            },
+        )
+        assert r_sec.status_code == 201
+        r_key = await src_client.post(
+            "/api/v1/settings/agent-api/keys/rotate", json={"scope": "write"}
+        )
+        assert r_key.status_code == 200
+        rotated_agent_key = r_key.json()["api_key"]
+
+        # Export full backup zip including vault key
+        r_exp = await src_client.get("/api/v1/system/backup/export?include_vault_key=true")
+        assert r_exp.status_code == 200
+        assert r_exp.headers["content-type"] == "application/zip"
+        backup_bytes = r_exp.content
+
+    # 2. Target VPS instance with a DIFFERENT VAULT_MASTER_KEY -> auto re-encryption
+    monkeypatch.setenv("VAULT_MASTER_KEY", "target-master-key-beta")
+    app_dst = _make_app(tmp_path / "dst_node")
+    async with (
+        app_dst.router.lifespan_context(app_dst),
+        AsyncClient(transport=ASGITransport(app=app_dst), base_url="http://127.0.0.1:8080") as dst_client,
+    ):
+        # Reject invalid zip
+        r_bad = await dst_client.post(
+            "/api/v1/system/backup/import",
+            files={"file": ("broken.zip", b"not-a-zip", "application/zip")},
+        )
+        assert r_bad.status_code == 422
+
+        # Import valid backup
+        r_imp = await dst_client.post(
+            "/api/v1/system/backup/import",
+            files={"file": ("backup.zip", backup_bytes, "application/zip")},
+        )
+        assert r_imp.status_code == 200
+        imp = r_imp.json()
+        assert imp["success"] is True
+        assert imp["counts"]["projects"] == 1
+        assert imp["counts"]["vault_secrets"] == 1
+        assert imp["reencrypted_secrets"] >= 2  # vault secret + rotated agent write key
+
+        # Verify restored project & re-encrypted Vault secret decrypts cleanly with target key
+        r_proj = await dst_client.get("/api/v1/projects")
+        assert r_proj.status_code == 200
+        assert [p["domain"] for p in r_proj.json()] == ["migrated.com"]
+
+        async with app_dst.state.db.session_factory() as session:
+            secrets = await vault_service.list_secrets(session)
+            assert len(secrets) == 1
+            decrypted = await vault_service.get_secret_decrypted(session, secrets[0].id)
+            assert decrypted is not None
+            assert decrypted["payload"]["refresh_token"] == "ref-migrated-ok"
+
+        # Verify restored MCP/Agent key works immediately on target VPS
+        assert (
+            await dst_client.get(
+                "/api/v1/agent/projects",
+                headers={"Authorization": f"Bearer {rotated_agent_key}"},
+            )
+        ).status_code == 200

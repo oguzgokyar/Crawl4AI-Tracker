@@ -18,9 +18,15 @@ from .core.database import DatabaseManager
 from .core.events import EventBus
 from .core.exceptions import register_exception_handlers
 from .core.migrate_legacy import migrate_legacy_reports
+from .modules.agent_api import settings_service as agent_settings_service
 from .modules.agent_api.mcp_server import build_mcp_server
 from .modules.agent_api.router import router as agent_api_router
-from .modules.agent_api.security import McpAuthMiddleware, SlidingWindowLimiter
+from .modules.agent_api.security import (
+    AgentRuntimeConfig,
+    McpAuthMiddleware,
+    SlidingWindowLimiter,
+)
+from .modules.agent_api.settings_router import router as agent_settings_router
 from .modules.backlinks.router import router as backlinks_router
 from .modules.indexnow.router import router as indexnow_router
 from .modules.keywords import service as keywords_service
@@ -90,6 +96,7 @@ def create_app(
         general_rpm=cfg.agent_rate_limit_rpm,
         expensive_rpm=cfg.agent_expensive_rpm,
     )
+    agent_runtime = AgentRuntimeConfig.from_settings(cfg)
     app_ref: list[FastAPI] = []
 
     mcp_server = build_mcp_server(
@@ -102,6 +109,7 @@ def create_app(
         mcp_http_app,
         settings_getter=lambda: cfg,
         limiter_getter=lambda: agent_limiter,
+        runtime_getter=lambda: agent_runtime,
     )
 
     @asynccontextmanager
@@ -110,12 +118,16 @@ def create_app(
         await db.init_schema()
         async with db.session_factory() as session:
             await migrate_legacy_reports(session, cfg.legacy_reports_dir)
+            await agent_settings_service.sync_runtime_from_db(
+                session, cfg=cfg, runtime=agent_runtime, limiter=agent_limiter
+            )
 
         events = EventBus()
         scanner = ScanOrchestrator(db=db, events=events)
         updater = UpdateManager(db=db, events=events, settings=cfg)
         app.state.settings = cfg
         app.state.agent_limiter = agent_limiter
+        app.state.agent_runtime = agent_runtime
         app.state.mcp_server = mcp_server
         app.state.db = db
         app.state.events = events
@@ -159,6 +171,7 @@ def create_app(
     app_ref.append(app)
     app.state.settings = cfg
     app.state.agent_limiter = agent_limiter
+    app.state.agent_runtime = agent_runtime
 
     app.add_middleware(
         CORSMiddleware,
@@ -181,6 +194,7 @@ def create_app(
         backlinks_router,
         vault_router,
         agent_api_router,
+        agent_settings_router,
     ):
         api_v1.include_router(sub)
     app.include_router(api_v1)

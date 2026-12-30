@@ -7,6 +7,7 @@ export const routes = {
   schedules: () => '/schedules',
   settingsVault: () => '/settings/vault',
   settingsApiPool: () => '/settings/api-pool',
+  settingsAgentApi: () => '/settings/agent-api',
   settingsSystem: () => '/settings/system',
 
   project: (domain: string) => {

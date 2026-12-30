@@ -22,6 +22,7 @@ const BacklinksPage = lazy(() => import('@/features/backlinks/BacklinksPage'));
 const IntegrationsPage = lazy(() => import('@/features/settings/IntegrationsPage'));
 const VaultPage = lazy(() => import('@/features/settings/VaultPage'));
 const ApiPoolPage = lazy(() => import('@/features/settings/ApiPoolPage'));
+const AgentApiPage = lazy(() => import('@/features/settings/AgentApiPage'));
 const SystemHealthPage = lazy(() => import('@/features/settings/SystemHealthPage'));
 
 function PageFallback() {
@@ -68,6 +69,7 @@ export function AppRouter() {
             <Route path="/schedules" element={<GlobalSchedulesPage />} />
             <Route path="/settings/vault" element={<VaultPage />} />
             <Route path="/settings/api-pool" element={<ApiPoolPage />} />
+            <Route path="/settings/agent-api" element={<AgentApiPage />} />
             <Route path="/settings/system" element={<SystemHealthPage />} />
 
             {/* Dedicated per-project URLs */}

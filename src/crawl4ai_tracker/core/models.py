@@ -273,3 +273,17 @@ class ExternalQueryCache(Base):
     payload_json: Mapped[str] = mapped_column(Text, nullable=False)
     expires_at: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[str] = mapped_column(String(32), nullable=False)
+
+
+class AgentGatewayConfig(Base):
+    __tablename__ = "agent_gateway_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    write_key_encrypted: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    readonly_key_encrypted: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    rate_limit_rpm: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    expensive_rpm: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    serp_cache_ttl: Mapped[int] = mapped_column(Integer, default=14400, nullable=False)
+    analytics_cache_ttl: Mapped[int] = mapped_column(Integer, default=1800, nullable=False)
+    updated_at: Mapped[str | None] = mapped_column(String(32), nullable=True)

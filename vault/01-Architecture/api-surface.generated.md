@@ -43,6 +43,12 @@ last_verified: 2026-12-30
 | `POST` | `/api/v1/agent/serp/keyword-metrics` | Agent Keyword Metrics |
 | `POST` | `/api/v1/agent/serp/query` | Agent Serp Query |
 | `GET` | `/api/v1/agent/system` | Agent System Status |
+| `GET` | `/api/v1/settings/agent-api` | Get Agent Api Settings |
+| `PUT` | `/api/v1/settings/agent-api` | Update Agent Api Settings |
+| `POST` | `/api/v1/settings/agent-api/cache/clear` | Clear Agent Query Cache |
+| `POST` | `/api/v1/settings/agent-api/keys/rotate` | Rotate Agent Api Key |
+| `DELETE` | `/api/v1/settings/agent-api/keys/{scope}` | Revoke Agent Api Key |
+| `POST` | `/api/v1/settings/agent-api/test` | Test Agent Api Self Check |
 
 ## `backlinks`
 
@@ -132,6 +138,8 @@ last_verified: 2026-12-30
 
 | Method | Endpoint | İşlem |
 |---|---|---|
+| `GET` | `/api/v1/system/backup/export` | Export Backup |
+| `POST` | `/api/v1/system/backup/import` | Import Backup |
 | `GET` | `/api/v1/system/health` | System Health |
 | `GET` | `/api/v1/system/meta` | System Meta |
 | `POST` | `/api/v1/system/migrate-legacy` | Run Legacy Migration |

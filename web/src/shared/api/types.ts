@@ -433,3 +433,54 @@ export interface UpdateStatus {
   error: string | null;
   logs: string[];
 }
+
+export interface AgentToolInfo {
+  name: string;
+  scope: 'read' | 'read/write' | string;
+  summary: string;
+}
+
+export interface AgentApiSettingsView {
+  enabled: boolean;
+  mcp_url: string;
+  rest_base_url: string;
+  guide_url: string;
+  has_write_key: boolean;
+  db_write_key_set: boolean;
+  env_write_key_set: boolean;
+  write_key_masked: string;
+  has_readonly_key: boolean;
+  db_readonly_key_set: boolean;
+  env_readonly_key_set: boolean;
+  readonly_key_masked: string;
+  localhost_open_mode: boolean;
+  rate_limit_rpm: number;
+  expensive_rpm: number;
+  serp_cache_ttl: number;
+  analytics_cache_ttl: number;
+  cache_entries: number;
+  serper_pool_remaining: number;
+  tools_count: number;
+  tools: AgentToolInfo[];
+  mcp_http_config: string;
+  mcp_stdio_config: string;
+  curl_example: string;
+  updated_at: string | null;
+}
+
+export interface AgentKeyRotateResponse {
+  success: boolean;
+  scope: 'write' | 'read';
+  api_key: string;
+  settings: AgentApiSettingsView;
+}
+
+export interface AgentSelfTestResponse {
+  success: boolean;
+  enabled: boolean;
+  mcp_url: string;
+  mcp_tools_loaded: number;
+  projects_count: number;
+  serper_remaining: number;
+  message: string;
+}

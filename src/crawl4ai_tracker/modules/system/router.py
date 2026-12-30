@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.config import get_settings
+from ...core.database import DatabaseManager
 from ...core.events import EventBus
 from ...core.migrate_legacy import migrate_legacy_reports
-from ..deps import get_db, get_event_bus, get_scanner, get_updater
+from ..agent_api.security import get_agent_limiter, get_agent_runtime
+from ..deps import get_db, get_db_manager, get_event_bus, get_scanner, get_updater
 from ..scanner.orchestrator import ScanOrchestrator
-from . import service
+from . import backup, service
 from .schemas import (
     SystemHealthResponse,
     SystemMetaResponse,
@@ -70,3 +75,36 @@ async def rollback_update(
     scanner: ScanOrchestrator = Depends(get_scanner),
 ) -> UpdateStatusResponse:
     return await updater.rollback(scanner_busy=scanner.is_busy)
+
+
+@router.get("/backup/export")
+async def export_backup(
+    include_vault_key: bool = Query(default=True),
+    db_mgr: DatabaseManager = Depends(get_db_manager),
+) -> Response:
+    payload, filename = await backup.export_backup_zip(
+        db_mgr, include_vault_key=include_vault_key
+    )
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/backup/import")
+async def import_backup(
+    request: Request,
+    file: UploadFile = File(...),
+    db_mgr: DatabaseManager = Depends(get_db_manager),
+    scanner: ScanOrchestrator = Depends(get_scanner),
+) -> dict[str, Any]:
+    raw = await file.read()
+    return await backup.import_backup_zip(
+        db_mgr,
+        raw,
+        scanner_busy=scanner.is_busy,
+        settings=getattr(request.app.state, "settings", None) or get_settings(),
+        runtime=get_agent_runtime(request),
+        limiter=get_agent_limiter(request),
+    )

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   Activity,
   BarChart3,
+  Bot,
   Clock,
   FolderKanban,
   Globe,
@@ -142,6 +143,7 @@ export function AdminShell() {
       { label: 'Tüm Zamanlayıcılar', to: routes.schedules(), icon: Clock },
       { label: 'Kimlik Kasası (Vault)', to: routes.settingsVault(), icon: KeyRound },
       { label: 'Serper.dev API Havuzu', to: routes.settingsApiPool(), icon: Globe },
+      { label: 'MCP & Agent API', to: routes.settingsAgentApi(), icon: Bot },
       { label: 'Sistem Sağlığı', to: routes.settingsSystem(), icon: Activity },
     ],
   };

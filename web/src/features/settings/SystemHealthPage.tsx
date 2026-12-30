@@ -5,6 +5,7 @@ import { apiFetch } from '@/shared/api/client';
 import type { SystemHealth } from '@/shared/api/types';
 import { StatCard } from '@/shared/components/Metrics';
 import { Badge, Button, Card, PageHeader, Skeleton } from '@/shared/ui/primitives';
+import { BackupCard } from './BackupCard';
 import { UpdateCard } from './UpdateCard';
 
 export default function SystemHealthPage() {
@@ -56,6 +57,8 @@ export default function SystemHealthPage() {
       </div>
 
       <UpdateCard />
+
+      <BackupCard />
 
       <Card className="p-4 space-y-2">
         <h2 className="text-xs font-semibold mb-2">Bileşen Kontrolleri</h2>

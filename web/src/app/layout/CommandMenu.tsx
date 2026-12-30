@@ -5,6 +5,7 @@ import { Command } from 'cmdk';
 import {
   Activity,
   BarChart3,
+  Bot,
   Clock,
   FolderKanban,
   Globe,
@@ -139,6 +140,7 @@ export function CommandMenu({ currentDomain }: { currentDomain: string | null })
               { label: 'Merkezi Zamanlayıcılar', icon: Clock, path: routes.schedules() },
               { label: 'Kimlik Kasası (Vault)', icon: KeyRound, path: routes.settingsVault() },
               { label: 'Serper.dev API Havuzu', icon: Globe, path: routes.settingsApiPool() },
+              { label: 'MCP & Agent API', icon: Bot, path: routes.settingsAgentApi() },
               { label: 'Sistem Sağlığı (Doctor)', icon: Activity, path: routes.settingsSystem() },
             ].map((item) => (
               <Command.Item

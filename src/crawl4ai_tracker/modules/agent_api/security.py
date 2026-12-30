@@ -1,9 +1,10 @@
-"""Basic API-key security, read/write scope checks, and sliding-window rate limiting."""
+"""Basic API-key security, runtime config sync, read/write scopes, and rate limiting."""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import time
 from collections import defaultdict, deque
 from collections.abc import Mapping
@@ -28,6 +29,29 @@ class AgentAuthContext:
     auth_mode: str
 
 
+@dataclass
+class AgentRuntimeConfig:
+    """In-memory mirror of DB + env agent settings for zero-overhead auth & cache checks."""
+
+    enabled: bool = True
+    db_write_key: str = ""
+    db_readonly_key: str = ""
+    rate_limit_rpm: int = 60
+    expensive_rpm: int = 15
+    serp_cache_ttl: int = 14400
+    analytics_cache_ttl: int = 1800
+
+    @classmethod
+    def from_settings(cls, cfg: Settings) -> AgentRuntimeConfig:
+        return cls(
+            enabled=True,
+            rate_limit_rpm=cfg.agent_rate_limit_rpm,
+            expensive_rpm=cfg.agent_expensive_rpm,
+            serp_cache_ttl=cfg.agent_serp_cache_ttl,
+            analytics_cache_ttl=cfg.agent_analytics_cache_ttl,
+        )
+
+
 class SlidingWindowLimiter:
     """Lightweight in-memory per-client sliding-window rate limiter (60s window)."""
 
@@ -35,6 +59,10 @@ class SlidingWindowLimiter:
         self.general_rpm = max(1, int(general_rpm))
         self.expensive_rpm = max(1, int(expensive_rpm))
         self._buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+
+    def update_limits(self, *, general_rpm: int, expensive_rpm: int) -> None:
+        self.general_rpm = max(1, int(general_rpm))
+        self.expensive_rpm = max(1, int(expensive_rpm))
 
     def check(self, client_id: str, *, bucket: Literal["general", "expensive"] = "general") -> tuple[bool, int]:
         limit = self.expensive_rpm if bucket == "expensive" else self.general_rpm
@@ -87,11 +115,24 @@ def resolve_agent_auth(
     headers: Mapping[str, str],
     client_host: str | None,
     settings: Settings | None = None,
+    runtime: AgentRuntimeConfig | None = None,
 ) -> AgentAuthContext:
-    """Validate Bearer/X-API-Key token or fail-closed to localhost when no keys are configured."""
+    """Validate enabled flag + Bearer/X-API-Key token or fail-closed to localhost."""
+    if runtime is not None and not runtime.enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="MCP & Agent API şu anda kapalı. Ayarlar > MCP & Agent API ekranından etkinleştirin.",
+        )
+
     cfg = settings or get_settings()
     write_keys = _parse_keys(cfg.agent_api_key)
     read_keys = _parse_keys(cfg.agent_readonly_key)
+    if runtime is not None:
+        if runtime.db_write_key.strip():
+            write_keys.append(runtime.db_write_key.strip())
+        if runtime.db_readonly_key.strip():
+            read_keys.append(runtime.db_readonly_key.strip())
+
     token = _extract_token(headers)
 
     if write_keys or read_keys:
@@ -129,7 +170,7 @@ def resolve_agent_auth(
         status_code=403,
         detail=(
             "Dış ağdan erişim kapalı. VPS/alan adı üzerinden bağlanmak için "
-            "SEO_AGENT_API_KEY ortam değişkenini tanımlayın."
+            "Ayarlar > MCP & Agent API ekranından anahtar üretin veya SEO_AGENT_API_KEY tanımlayın."
         ),
     )
 
@@ -144,6 +185,15 @@ def get_agent_limiter(request: Request) -> SlidingWindowLimiter:
         )
         request.app.state.agent_limiter = limiter
     return limiter
+
+
+def get_agent_runtime(request: Request) -> AgentRuntimeConfig:
+    rt: AgentRuntimeConfig | None = getattr(request.app.state, "agent_runtime", None)
+    if rt is None:
+        cfg = getattr(request.app.state, "settings", None) or get_settings()
+        rt = AgentRuntimeConfig.from_settings(cfg)
+        request.app.state.agent_runtime = rt
+    return rt
 
 
 def _enforce_rate_limit(
@@ -163,8 +213,9 @@ def _enforce_rate_limit(
 
 def require_agent_read(request: Request) -> AgentAuthContext:
     cfg: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    rt = get_agent_runtime(request)
     client_host = request.client.host if request.client else None
-    ctx = resolve_agent_auth(request.headers, client_host, cfg)
+    ctx = resolve_agent_auth(request.headers, client_host, cfg, rt)
     _enforce_rate_limit(request, ctx, "general")
     return ctx
 
@@ -182,7 +233,7 @@ def require_agent_write(
     if ctx.scope != "write":
         raise HTTPException(
             status_code=403,
-            detail="Bu işlem yazma yetkisi gerektirir (SEO_AGENT_API_KEY kullanın).",
+            detail="Bu işlem yazma yetkisi gerektirir (tam yetkili API anahtarı kullanın).",
         )
     return ctx
 
@@ -190,17 +241,25 @@ def require_agent_write(
 def assert_mcp_write_scope() -> None:
     if CURRENT_AGENT_SCOPE.get() != "write":
         raise PermissionError(
-            "Bu MCP aracı yazma yetkisi gerektirir. Salt-okunur anahtar (SEO_AGENT_READONLY_KEY) ile çağrılamaz."
+            "Bu MCP aracı yazma yetkisi gerektirir. Salt-okunur anahtar ile çağrılamaz."
         )
 
 
 class McpAuthMiddleware:
     """ASGI wrapper protecting mounted Streamable HTTP /mcp with the same auth & rate limiter."""
 
-    def __init__(self, app: Any, *, settings_getter: Any, limiter_getter: Any) -> None:
+    def __init__(
+        self,
+        app: Any,
+        *,
+        settings_getter: Any,
+        limiter_getter: Any,
+        runtime_getter: Any = None,
+    ) -> None:
         self.app = app
         self._settings_getter = settings_getter
         self._limiter_getter = limiter_getter
+        self._runtime_getter = runtime_getter
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") != "http":
@@ -211,9 +270,10 @@ class McpAuthMiddleware:
         headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in raw_headers}
         client = scope.get("client")
         client_host = client[0] if client else None
+        runtime = self._runtime_getter() if self._runtime_getter else None
 
         try:
-            ctx = resolve_agent_auth(headers, client_host, self._settings_getter())
+            ctx = resolve_agent_auth(headers, client_host, self._settings_getter(), runtime)
             limiter: SlidingWindowLimiter = self._limiter_getter()
             allowed, retry_after = limiter.check(ctx.client_id, bucket="general")
             if not allowed:
@@ -223,8 +283,6 @@ class McpAuthMiddleware:
                     headers={"Retry-After": str(retry_after)},
                 )
         except HTTPException as exc:
-            import json
-
             body = json.dumps({"success": False, "error": exc.detail}, ensure_ascii=False).encode("utf-8")
             resp_headers = [
                 (b"content-type", b"application/json; charset=utf-8"),

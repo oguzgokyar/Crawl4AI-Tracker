@@ -3,7 +3,7 @@ id: mod-agent-api
 title: Agent Data API & MCP Gateway
 type: module
 status: active
-scope: backend
+scope: backend+frontend
 tags:
   - module
   - mcp
@@ -11,6 +11,8 @@ tags:
   - security
 source_files:
   - src/crawl4ai_tracker/modules/agent_api/router.py
+  - src/crawl4ai_tracker/modules/agent_api/settings_router.py
+  - src/crawl4ai_tracker/modules/agent_api/settings_service.py
   - src/crawl4ai_tracker/modules/agent_api/mcp_server.py
   - src/crawl4ai_tracker/modules/agent_api/mcp_prompts.py
   - src/crawl4ai_tracker/modules/agent_api/security.py
@@ -19,6 +21,8 @@ source_files:
   - src/crawl4ai_tracker/modules/agent_api/analytics_service.py
   - src/crawl4ai_tracker/modules/agent_api/gateway_service.py
   - src/crawl4ai_tracker/modules/agent_api/schemas.py
+  - web/src/features/settings/AgentApiPage.tsx
+  - web/src/features/settings/AgentConfigSnippets.tsx
 depends_on:
   - "[[projects]]"
   - "[[rankings]]"
@@ -41,6 +45,8 @@ Crawl4AI Tracker'ın tüm yeteneklerini (marka sıralama/değişim, anlık Googl
 
 ## Yüzeyler
 - **REST:** `/api/v1/agent/guide`, `/projects`, `/brands/{domain}/summary`, `/serp/query`, `/serp/keyword-metrics`, `/content-brief`, `/integrations/{domain}/{gsc|ga4|google-ads}`, `/scanner`, `/schedules`, `/brands/{domain}/indexnow`, `/backlinks`, `/system`
+- **Yönetim API:** `/api/v1/settings/agent-api`, `/keys/rotate`, `/keys/{scope}`, `/cache/clear`, `/test`
+- **Özel URL:** `/settings/agent-api`
 - **MCP:** `POST/GET /mcp` (Streamable HTTP) ve `crawl4ai-tracker mcp` (`stdio`) — 16 tool, 3 prompt, 2 resource.
 - **Test:** `tests/test_agent_api_and_mcp.py`
 - **Karar:** [[ADR-006-agent-api-and-mcp-gateway]]
