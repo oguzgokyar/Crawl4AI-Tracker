@@ -1,3 +1,9 @@
+# Global build arg (must be declared before the first FROM)
+# Default BASE_IMAGE already bundles Playwright Chromium in /ms-playwright (no duplicate download).
+# For VPS hosts sharing an existing read-only Playwright directory (- /host/ms-playwright:/shared-browsers:ro),
+# build with: --build-arg BASE_IMAGE=python:3.12-slim --build-arg INSTALL_CHROMIUM=0
+ARG BASE_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble
+
 # Stage 1: Build minimalist React + TypeScript Admin Dashboard
 FROM node:24-slim AS web-builder
 RUN corepack enable && corepack prepare pnpm@12 --activate
@@ -8,10 +14,6 @@ COPY web/ ./
 RUN pnpm run build
 
 # Stage 2: Crawl4AI + Playwright + FastAPI single-port server
-# Default BASE_IMAGE already bundles Playwright Chromium in /ms-playwright (no duplicate download).
-# For VPS hosts sharing an existing read-only Playwright directory (- /host/ms-playwright:/shared-browsers:ro),
-# you may build with: --build-arg BASE_IMAGE=python:3.12-slim --build-arg INSTALL_CHROMIUM=0
-ARG BASE_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble
 FROM ${BASE_IMAGE}
 
 ARG INSTALL_CHROMIUM=0
