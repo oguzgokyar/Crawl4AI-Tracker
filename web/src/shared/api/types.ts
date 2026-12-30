@@ -454,6 +454,10 @@ export interface BrowserSettings {
   active_cdp_url: string;
   active_source: string;
   required_revision: string;
+  playwright_version?: string;
+  status?: 'ok' | 'outdated' | 'missing' | string;
+  status_message?: string;
+  upgrade_command?: string;
   recommended_path: string | null;
   discovered: DiscoveredBrowserItem[];
   updated_at: string | null;

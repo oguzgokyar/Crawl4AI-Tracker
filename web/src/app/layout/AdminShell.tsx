@@ -24,11 +24,12 @@ import {
   Sparkles,
   Sun,
   Tags,
+  TriangleAlert,
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/shared/api/client';
-import type { ProjectSummary, ScanStatus, UpdateCheck } from '@/shared/api/types';
+import type { BrowserSettings, ProjectSummary, ScanStatus, UpdateCheck } from '@/shared/api/types';
 import { cn } from '@/shared/lib/cn';
 import { useLiveScanStore } from '@/shared/stores/liveScan';
 import { useWorkspaceStore } from '@/shared/stores/workspace';
@@ -72,6 +73,13 @@ export function AdminShell() {
   const { data: updateInfo } = useQuery({
     queryKey: ['system-update-check'],
     queryFn: () => apiFetch<UpdateCheck>('/system/update/check'),
+    staleTime: 600_000,
+    retry: false,
+  });
+
+  const { data: browserInfo } = useQuery({
+    queryKey: ['system-browser-settings'],
+    queryFn: () => apiFetch<BrowserSettings>('/system/browser'),
     staleTime: 600_000,
     retry: false,
   });
@@ -342,6 +350,19 @@ export function AdminShell() {
           </div>
 
           <div className="flex items-center gap-2">
+            {browserInfo && (browserInfo.status === 'outdated' || browserInfo.status === 'missing') ? (
+              <Link
+                to={routes.settingsSystem()}
+                title={browserInfo.status_message || 'Chromium sürüm uyarısı'}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-amber-500/40 bg-amber-500/12 px-2.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 transition-colors"
+              >
+                <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden md:inline">
+                  {browserInfo.status === 'outdated' ? 'Chromium Yükselt' : 'Chromium Eksik'}
+                </span>
+              </Link>
+            ) : null}
+
             {scanStatus.is_scanning || scanStatus.paused_for_captcha ? (
               <button
                 type="button"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata as md
 import os
 import time
 from datetime import UTC, datetime
@@ -79,6 +80,46 @@ async def get_browser_settings(session: AsyncSession) -> BrowserSettingsOut:
         )
         for it in disc["installations"]
     ]
+    try:
+        pw_ver = md.version("playwright")
+    except md.PackageNotFoundError:
+        pw_ver = "1.62.0"
+
+    required_rev = str(disc["required_revision"])
+    recommended = disc.get("recommended_path")
+
+    if mode == "cdp" and saved_cdp_url:
+        status = "ok"
+        status_message = f"Harici CDP tarayıcı aktif ({saved_cdp_url})."
+        upgrade_command = ""
+    elif recommended:
+        status = "ok"
+        status_message = f"Uyumlu Chromium aktif ({required_rev})."
+        upgrade_command = ""
+    elif items:
+        first = items[0]
+        found_str = ", ".join(first.revisions[:3])
+        status = "outdated"
+        status_message = (
+            f"Sunucudaki Chromium sürümü eski (bulunan: {found_str}, beklenen: {required_rev}). "
+            "Paralel kopya kurulmadı; sunucuda mevcut dizini yükseltin."
+        )
+        upgrade_command = (
+            f"PLAYWRIGHT_BROWSERS_PATH={first.path} "
+            f"uvx --from playwright=={pw_ver} playwright install chromium"
+        )
+    else:
+        status = "missing"
+        status_message = (
+            f"Uyumlu Playwright Chromium ({required_rev}) bulunamadı. "
+            "Paralel kurulum yapılmadı; VPS tarayıcı dizinini bağlayın veya sunucuda kurun."
+        )
+        target_dir = saved_browsers_path or "/opt/data/browsers"
+        upgrade_command = (
+            f"PLAYWRIGHT_BROWSERS_PATH={target_dir} "
+            f"uvx --from playwright=={pw_ver} playwright install chromium"
+        )
+
     return BrowserSettingsOut(
         mode=mode,
         browsers_path=saved_browsers_path,
@@ -89,8 +130,12 @@ async def get_browser_settings(session: AsyncSession) -> BrowserSettingsOut:
         active_profile_dir=active.get("profile_dir", default_profile_dir()),
         active_cdp_url=active.get("cdp_url", ""),
         active_source=active.get("source", "auto"),
-        required_revision=str(disc["required_revision"]),
-        recommended_path=disc.get("recommended_path"),
+        required_revision=required_rev,
+        playwright_version=pw_ver,
+        status=status,
+        status_message=status_message,
+        upgrade_command=upgrade_command,
+        recommended_path=recommended,
         discovered=items,
         updated_at=updated_at,
     )

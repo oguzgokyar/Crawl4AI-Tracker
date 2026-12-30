@@ -2266,6 +2266,26 @@ export interface components {
              * @default chromium
              */
             required_revision: string;
+            /**
+             * Playwright Version
+             * @default
+             */
+            playwright_version: string;
+            /**
+             * Status
+             * @default ok
+             */
+            status: string;
+            /**
+             * Status Message
+             * @default
+             */
+            status_message: string;
+            /**
+             * Upgrade Command
+             * @default
+             */
+            upgrade_command: string;
             /** Recommended Path */
             recommended_path?: string | null;
             /** Discovered */

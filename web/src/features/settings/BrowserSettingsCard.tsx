@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, FlaskConical, FolderSearch, Globe, Lock, Save, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Copy, FlaskConical, FolderSearch, Globe, Lock, Save, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/shared/api/client';
 import type { BrowserSettings, BrowserTestResult } from '@/shared/api/types';
@@ -130,6 +130,40 @@ export function BrowserSettingsCard() {
           </Button>
         </div>
       </div>
+
+      {data && (data.status === 'outdated' || data.status === 'missing') ? (
+        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 space-y-2 text-xs text-amber-200">
+          <div className="flex items-start gap-2">
+            <TriangleAlert className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-semibold text-amber-300">
+                {data.status === 'outdated'
+                  ? `Chromium Sürümü Eski (${data.required_revision} bekleniyor)`
+                  : `Chromium Kurulumu Bulunamadı (${data.required_revision})`}
+              </div>
+              <p className="text-[11px] text-amber-200/90">{data.status_message}</p>
+            </div>
+          </div>
+          {data.upgrade_command ? (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/25 bg-bg-canvas/90 px-2.5 py-1.5">
+              <code className="text-[11px] font-mono text-fg-primary truncate">
+                {data.upgrade_command}
+              </code>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-[11px] shrink-0"
+                onClick={() => {
+                  void navigator.clipboard.writeText(data.upgrade_command || '');
+                  toast.success('Yükseltme komutu kopyalandı.');
+                }}
+              >
+                <Copy className="h-3 w-3" /> Kopyala
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Mode + Inputs */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

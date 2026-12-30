@@ -130,3 +130,24 @@ async def test_browser_settings_api_save_hot_apply_and_guardrails(browser_env) -
     busy = await client.put("/api/v1/system/browser", json={"mode": "auto"})
     assert busy.status_code == 409
     app.state.scanner._status.is_scanning = False
+
+
+async def test_browser_settings_reports_outdated_with_upgrade_command(
+    browser_env, monkeypatch
+) -> None:
+    client, _app, tmp_path = browser_env
+    old_dir = tmp_path / "old_vps_browsers"
+    (old_dir / "chromium-1100").mkdir(parents=True)
+
+    monkeypatch.setattr(
+        discovery,
+        "_candidate_browser_dirs",
+        lambda extra_paths=None: [(str(old_dir), "shared")],
+    )
+    resp = await client.get("/api/v1/system/browser")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "outdated"
+    assert "chromium-1100" in data["status_message"]
+    assert str(old_dir) in data["upgrade_command"]
+    assert "playwright install chromium" in data["upgrade_command"]

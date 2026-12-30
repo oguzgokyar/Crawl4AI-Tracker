@@ -91,6 +91,10 @@ class BrowserSettingsOut(BaseModel):
     active_cdp_url: str = ""
     active_source: str = "auto"
     required_revision: str = "chromium"
+    playwright_version: str = ""
+    status: str = "ok"
+    status_message: str = ""
+    upgrade_command: str = ""
     recommended_path: str | None = None
     discovered: list[DiscoveredBrowserItem] = Field(default_factory=list)
     updated_at: str | None = None
