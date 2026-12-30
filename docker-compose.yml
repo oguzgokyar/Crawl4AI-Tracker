@@ -7,6 +7,7 @@ services:
         # BASE_IMAGE=python:3.12-slim + aşağıdaki :ro volume mount ile ikinci Chromium kurulumu oluşmaz.
         BASE_IMAGE: "${SEO_BASE_IMAGE:-mcr.microsoft.com/playwright/python:v1.62.0-noble}"
         INSTALL_CHROMIUM: "${SEO_INSTALL_CHROMIUM:-0}"
+        SOURCE_COMMIT: "${SOURCE_COMMIT:-unknown}"
     image: crawl4ai-tracker:latest
     ports:
       - "${PORT:-8080}:8080"

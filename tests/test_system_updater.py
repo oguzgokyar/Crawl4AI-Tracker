@@ -108,7 +108,15 @@ async def test_update_check_apply_and_rollback_end_to_end(update_env, monkeypatc
     assert resolved_sha == new_sha
     assert resolved_dir is not None and (resolved_dir / "web" / "dist" / "index.html").is_file()
 
-    # 3. Image freshness guard: newer Docker image ignores stale overlay
+    # 3. Overlay installed AFTER image build must remain active even if CI built the bundle earlier
+    #    (Coolify builds the base image minutes after CI publishes the bundle for the same commit).
+    still_sha, still_dir, _ = resolve_active_release(
+        updates_dir, image_built_at="2026-12-30T21:05:00Z"
+    )
+    assert still_sha == new_sha
+    assert still_dir is not None
+
+    # Image freshness guard: a Docker image built AFTER installed_at still overrides the old overlay
     stale_sha, stale_dir, _ = resolve_active_release(
         updates_dir, image_built_at="2027-01-01T00:00:00Z"
     )

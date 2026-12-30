@@ -104,12 +104,13 @@ def resolve_active_release(
     state = read_active_state(updates_dir)
     sha = str(state.get("current") or "").strip()
     built_at = str(state.get("current_built_at") or "").strip()
+    installed_at = str(state.get("current_installed_at") or built_at).strip()
     if not sha:
         return None, None, ""
 
-    # If a newer Docker image was deployed after the overlay was downloaded,
-    # ignore the stale overlay so the newer image is never shadowed.
-    if image_built_at and built_at and image_built_at > built_at:
+    # Compare against when the overlay was *installed* on this host, not when CI built the bundle
+    # (Coolify often builds the base image minutes after CI built the bundle for the same commit).
+    if image_built_at and installed_at and image_built_at > installed_at:
         return None, None, ""
 
     rel_dir = updates_dir / "releases" / sha
@@ -123,14 +124,17 @@ def rollback_active_state(updates_dir: Path) -> str | None:
     state = read_active_state(updates_dir)
     prev_sha = str(state.get("previous") or "").strip()
     prev_built = str(state.get("previous_built_at") or "").strip()
+    prev_installed = str(state.get("previous_installed_at") or prev_built).strip()
     if prev_sha and is_valid_release_dir(updates_dir / "releases" / prev_sha):
         write_active_state(
             updates_dir,
             {
                 "current": prev_sha,
                 "current_built_at": prev_built,
+                "current_installed_at": prev_installed,
                 "previous": None,
                 "previous_built_at": "",
+                "previous_installed_at": "",
             },
         )
         return prev_sha
@@ -140,8 +144,10 @@ def rollback_active_state(updates_dir: Path) -> str | None:
         {
             "current": None,
             "current_built_at": "",
+            "current_installed_at": "",
             "previous": None,
             "previous_built_at": "",
+            "previous_installed_at": "",
         },
     )
     return None

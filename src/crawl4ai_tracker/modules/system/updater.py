@@ -551,7 +551,11 @@ class UpdateManager:
                 prev_state = read_active_state(self.updates_dir)
                 prev_current = str(prev_state.get("current") or "").strip() or None
                 prev_built = str(prev_state.get("current_built_at") or "").strip()
+                prev_installed = str(
+                    prev_state.get("current_installed_at") or prev_built
+                ).strip()
                 new_built = str(manifest.get("built_at") or _now_iso())
+                installed_at = _now_iso()
 
                 await self._flush_sqlite_wal()
                 write_active_state(
@@ -559,8 +563,12 @@ class UpdateManager:
                     {
                         "current": remote_sha,
                         "current_built_at": new_built,
+                        "current_installed_at": installed_at,
                         "previous": prev_current if prev_current != remote_sha else None,
                         "previous_built_at": prev_built if prev_current != remote_sha else "",
+                        "previous_installed_at": (
+                            prev_installed if prev_current != remote_sha else ""
+                        ),
                     },
                 )
                 keep = {remote_sha}
